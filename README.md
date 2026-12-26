@@ -2,6 +2,8 @@
 
 DepGraph is a local-first dependency intelligence CLI for repository-specific .NET/NuGet analysis.
 
+See [ROADMAP.md](ROADMAP.md) for planned capabilities and open decisions.
+
 The initial implementation separates the command-line experience from the reusable analysis engine:
 
 - `src/DepGraph.Cli` — command-line entry point and System.CommandLine definitions.
@@ -34,6 +36,17 @@ adds evidence for resolved project-to-project call chains, and writes:
 - `.depgraph/knowledge/<package-id>/SKILL.md`
 - `.depgraph/reports/analysis.json`
 
+Each generated `SKILL.md` includes the solution-wide `dotnet nuget why` output
+for that package, including available framework-specific dependency paths.
+Terminal colour codes and trailing padding are removed while retaining the
+dependency tree and project information.
+Analysis runs the command once per package, which can add time for large
+solutions. If the command fails or returns no output, analysis fails instead
+of writing incomplete knowledge or a new analysis report. Dependency paths
+alone do not establish whether an upgrade is compatible.
+The CLI prints analysis progress to standard error, including project and
+package counts, while the final summary remains on standard output.
+
 `report` reads the latest analysis report:
 
 - `depgraph report`
@@ -44,7 +57,35 @@ adds evidence for resolved project-to-project call chains, and writes:
 
 The HTML report is written to `.depgraph/reports/dependency-graph.html` in the
 target repository and can be opened directly, offline. Run `analyze` again to
-include project references in older reports.
+include project references and Analysis Health details in older reports.
+
+### Report contract and completeness
+
+The analysis report follows the version 1 contract in
+[`analysis-report.schema.json`](src/DepGraph.Core/Models/analysis-report.schema.json).
+Unversioned reports with a `packages` array remain readable as legacy version 1;
+missing project lists and references are treated as unavailable. JSON report
+output labels these reports version 1. Null or unsupported versions and invalid
+required fields are rejected before generating a report. In addition to the
+schema, validation requires each usage record's package ID to match its parent
+package (case-insensitively).
+
+Analysis warnings are saved in the report and displayed in text, JSON, and HTML
+output; skipped projects or missing package assets can make results incomplete.
+These warnings do not guarantee that all sources of incompleteness are detected.
+Project-name collisions, framework-specific resolutions, and package-to-package
+dependency chains are not yet fully represented.
+
+The HTML report's **Analysis Health** tab shows project outcomes, whether each
+analyzed project's package-assets file was found, restore warnings, workspace
+warnings, and known limitations. Project counts cover only projects loaded by
+the MSBuild workspace; projects that failed to load may be absent. A present
+assets file or an empty warning list does not prove completeness; only the
+default `obj/project.assets.json` location is checked. Older reports
+without health data show it as not recorded; rerun `analyze` to collect it.
+Failed analysis or restore leaves the previous report in place, so check the
+analysis timestamp. Restore warning capture is based on warning lines in
+`dotnet restore` output.
 
 ### Developing the report UI
 
@@ -63,4 +104,6 @@ npm test
 Node.js 22.12–22.x, 24.x, or 26+ is required for web development. Run
 `dotnet build` after rebuilding the assets to embed the updated UI.
 
-Classic `.sln` files are currently supported. `.slnx` needs conversion or project-based solution discovery in a later phase.
+Both `.sln` and `.slnx` solutions are supported. If the repository contains
+multiple solutions, select one with `depgraph analyze --solution path/to/solution.slnx`
+or configure it with `depgraph init --solution path/to/solution.slnx`.

@@ -103,6 +103,8 @@ public sealed class RepositoryReporterHtmlTests
             using var graph = JsonDocument.Parse(html[start..end]);
             Assert.Equal("</script><img src=x>", graph.RootElement.GetProperty("solution").GetString());
             Assert.False(graph.RootElement.GetProperty("architectureAvailable").GetBoolean());
+            Assert.False(graph.RootElement.GetProperty("workspaceWarningsAvailable").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, graph.RootElement.GetProperty("analysisHealth").ValueKind);
         }
         finally
         {
@@ -155,6 +157,48 @@ public sealed class RepositoryReporterHtmlTests
 
             Assert.Contains("Newtonsoft.Json", html);
             Assert.DoesNotContain("package:xunit", html);
+        }
+        finally
+        {
+            repository.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task GenerateAsync_HtmlKeepsHealthDataWhenFilteringPackages()
+    {
+        var repository = Directory.CreateTempSubdirectory("depgraph-html-health-test");
+        try
+        {
+            var reportDirectory = Path.Combine(repository.FullName, ".depgraph", "reports");
+            Directory.CreateDirectory(reportDirectory);
+            File.WriteAllText(Path.Combine(reportDirectory, "analysis.json"),
+                """
+                {"packages":[],"workspaceWarnings":["Workspace problem"],"analysisHealth":{
+                  "ProjectOutcomes":[
+                    {"Name":"App","Path":"src/App.csproj","Status":"analyzed","Reason":null,"PackageAssetsPresent":true},
+                    {"Name":"Skipped","Path":null,"Status":"skipped","Reason":"Missing path","PackageAssetsPresent":null}
+                  ],
+                  "RestoreWarnings":["warning NU0000: restore problem"]
+                }}
+                """);
+
+            var reporter = new RepositoryReporter();
+            var path = await reporter.GenerateAsync(repository.FullName, "Missing", "html");
+            var html = await File.ReadAllTextAsync(path);
+            const string dataStart = "<script type=\"application/json\" id=\"depgraph-data\">";
+            var start = html.IndexOf(dataStart, StringComparison.Ordinal) + dataStart.Length;
+            var end = html.IndexOf("</script>", start, StringComparison.Ordinal);
+            using var graph = JsonDocument.Parse(html[start..end]);
+            var health = graph.RootElement.GetProperty("analysisHealth");
+            Assert.Equal(2, health.GetProperty("projectOutcomes").GetArrayLength());
+            Assert.Equal("Missing path", health.GetProperty("projectOutcomes")[1].GetProperty("reason").GetString());
+            Assert.Contains("restore problem", health.GetProperty("restoreWarnings")[0].GetString());
+            Assert.True(graph.RootElement.GetProperty("workspaceWarningsAvailable").GetBoolean());
+            var json = await reporter.GenerateAsync(repository.FullName, null, "json");
+            var parsed = AnalysisDocument.Parse(System.Text.Encoding.UTF8.GetBytes(json));
+            Assert.Equal(2, parsed.AnalysisHealth!.ProjectOutcomes.Count);
+            Assert.Contains("Restore warning:", await reporter.GenerateAsync(repository.FullName, null, "text"));
         }
         finally
         {

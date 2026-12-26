@@ -76,6 +76,9 @@ main {
 	grid-template-columns: minmax(0, 1fr) 340px;
 	height: calc(100vh - 116px);
 }
+main[hidden] {
+	display: none;
+}
 .graph {
 	overflow: hidden;
 	min-height: 400px;

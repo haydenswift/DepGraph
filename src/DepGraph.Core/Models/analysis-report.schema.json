@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://depgraph.local/schemas/analysis-report-v1.json",
+  "title": "DepGraph analysis report (version 1)",
+  "type": "object",
+  "required": ["packages"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "solution": { "type": ["string", "null"] },
+    "analyzedAt": { "type": ["string", "null"], "format": "date-time" },
+    "projectCount": { "type": ["integer", "null"], "minimum": 0, "maximum": 2147483647 },
+    "packageCount": { "type": ["integer", "null"], "minimum": 0, "maximum": 2147483647 },
+    "projects": { "oneOf": [{ "$ref": "#/$defs/names" }, { "type": "null" }] },
+    "projectReferences": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "required": ["SourceProject", "TargetProject"],
+        "properties": {
+          "SourceProject": { "$ref": "#/$defs/name" },
+          "TargetProject": { "$ref": "#/$defs/name" }
+        }
+      }
+    },
+    "packages": { "type": "array", "items": { "$ref": "#/$defs/package" } },
+    "workspaceWarnings": {
+      "type": ["array", "null"],
+      "items": { "type": "string" }
+    },
+    "analysisHealth": {
+      "type": ["object", "null"],
+      "required": ["ProjectOutcomes", "RestoreWarnings"],
+      "properties": {
+        "ProjectOutcomes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/projectOutcome" }
+        },
+        "RestoreWarnings": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "\\S" },
+    "names": { "type": "array", "items": { "$ref": "#/$defs/name" } },
+    "projectOutcome": {
+      "type": "object",
+      "required": ["Name", "Path", "Status", "Reason", "PackageAssetsPresent"],
+      "properties": {
+        "Name": { "$ref": "#/$defs/name" },
+        "Path": { "oneOf": [{ "$ref": "#/$defs/name" }, { "type": "null" }] },
+        "Status": { "enum": ["analyzed", "skipped"] },
+        "Reason": { "oneOf": [{ "$ref": "#/$defs/name" }, { "type": "null" }] },
+        "PackageAssetsPresent": { "type": ["boolean", "null"] }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "Status": { "const": "analyzed" },
+            "Path": { "$ref": "#/$defs/name" },
+            "Reason": { "type": "null" },
+            "PackageAssetsPresent": { "type": "boolean" }
+          }
+        },
+        {
+          "properties": {
+            "Status": { "const": "skipped" },
+            "Reason": { "$ref": "#/$defs/name" },
+            "PackageAssetsPresent": { "type": "null" }
+          }
+        }
+      ]
+    },
+    "package": {
+      "type": "object",
+      "required": ["PackageId", "ResolvedVersion", "DirectProjects", "TransitiveProjects", "UsageHits"],
+      "properties": {
+        "PackageId": { "$ref": "#/$defs/name" },
+        "ResolvedVersion": { "$ref": "#/$defs/name" },
+        "DirectProjects": { "$ref": "#/$defs/names" },
+        "TransitiveProjects": { "$ref": "#/$defs/names" },
+        "UsageHits": { "type": "array", "items": { "$ref": "#/$defs/usage" } }
+      }
+    },
+    "usage": {
+      "type": "object",
+      "required": ["PackageId", "ProjectName", "File", "Line", "Symbol", "Confidence", "IsDirect"],
+      "properties": {
+        "PackageId": { "$ref": "#/$defs/name" },
+        "ProjectName": { "$ref": "#/$defs/name" },
+        "File": { "$ref": "#/$defs/name" },
+        "Line": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "Symbol": { "$ref": "#/$defs/name" },
+        "Confidence": { "$ref": "#/$defs/name" },
+        "IsDirect": { "type": "boolean" }
+      }
+    }
+  }
+}

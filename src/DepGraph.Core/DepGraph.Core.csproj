@@ -22,6 +22,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="DepGraph.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="../DepGraph.Web/generated/app.js" LogicalName="DepGraph.Web.app.js" />
     <EmbeddedResource Include="../DepGraph.Web/generated/app.css" LogicalName="DepGraph.Web.app.css" />
   </ItemGroup>

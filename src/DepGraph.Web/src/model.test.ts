@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
 import type { GraphReport } from "./model";
-import { filterGraph } from "./model";
+import { filterGraph, parseGraphReport } from "./model";
 
 it("filters package relationships without losing the connected project", () => {
 	const report: GraphReport = {
+		schemaVersion: 1,
 		nodes: [
 			{
 				id: "project:App",
@@ -24,6 +25,9 @@ it("filters package relationships without losing the connected project", () => {
 		architectureEdges: [],
 		evidence: [],
 		packages: [],
+		workspaceWarnings: [],
+		workspaceWarningsAvailable: true,
+		analysisHealth: null,
 		solution: "",
 		analyzedAt: "",
 		architectureAvailable: true,
@@ -34,4 +38,52 @@ it("filters package relationships without losing the connected project", () => {
 	expect(
 		filterGraph(report, "dependency", "json", false, true).edges,
 	).toHaveLength(0);
+	expect(parseGraphReport(JSON.stringify(report))).toEqual(report);
+	expect(() =>
+		parseGraphReport(JSON.stringify({ ...report, workspaceWarnings: [null] })),
+	).toThrow("incomplete or invalid");
+	const health = {
+		projectOutcomes: [
+			{
+				name: "App",
+				path: "App.csproj",
+				status: "analyzed",
+				reason: null,
+				packageAssetsPresent: false,
+			},
+			{
+				name: "Skipped",
+				path: null,
+				status: "skipped",
+				reason: "No path",
+				packageAssetsPresent: null,
+			},
+		],
+		restoreWarnings: ["Restore warning"],
+	};
+	expect(
+		parseGraphReport(JSON.stringify({ ...report, analysisHealth: health }))
+			.analysisHealth,
+	).toEqual(health);
+	expect(() =>
+		parseGraphReport(
+			JSON.stringify({
+				...report,
+				analysisHealth: {
+					...health,
+					projectOutcomes: [{ ...health.projectOutcomes[1], reason: null }],
+				},
+			}),
+		),
+	).toThrow("incomplete or invalid");
+});
+
+it("rejects malformed or unsupported embedded graph data", () => {
+	expect(() => parseGraphReport("{")).toThrow("not valid JSON");
+	expect(() => parseGraphReport('{"schemaVersion":2}')).toThrow(
+		"Unsupported report schema version",
+	);
+	expect(() => parseGraphReport('{"schemaVersion":1,"nodes":null}')).toThrow(
+		"incomplete or invalid",
+	);
 });

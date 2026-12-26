@@ -1,5 +1,6 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AnalysisHealthView } from "./views/reports/AnalysisHealthView/AnalysisHealthView";
 import type { Point } from "./layout";
 import { edgePath, layoutGraph } from "./layout";
 import type { GraphNode, GraphReport, GraphView } from "./model";
@@ -21,6 +22,7 @@ interface Drag {
 
 export function App({ report }: { report: GraphReport }) {
 	const [activeView, setActiveView] = useState<GraphView>("architecture");
+	const [showHealth, setShowHealth] = useState(false);
 	const [query, setQuery] = useState("");
 	const [direct, setDirect] = useState(true);
 	const [transitive, setTransitive] = useState(true);
@@ -45,6 +47,10 @@ export function App({ report }: { report: GraphReport }) {
 	};
 	const location = (id: string) => positions[id] ?? layout.positions[id];
 	const selectedNode = visible.nodes.find((node) => node.id === selected);
+	const warnings = [
+		...(report.analysisHealth?.restoreWarnings ?? []),
+		...report.workspaceWarnings,
+	];
 
 	function reset() {
 		setSelected(null);
@@ -53,6 +59,7 @@ export function App({ report }: { report: GraphReport }) {
 	}
 
 	function changeView(next: GraphView) {
+		setShowHealth(false);
 		setActiveView(next);
 		setQuery("");
 		reset();
@@ -168,75 +175,109 @@ export function App({ report }: { report: GraphReport }) {
 					<div>{report.analyzedAt}</div>
 				</div>
 			</header>
+			{warnings.length > 0 && (
+				<details>
+					<summary>
+						Analysis warnings ({warnings.length}) — results may be incomplete
+					</summary>
+					<pre style={{ whiteSpace: "pre-wrap" }}>{warnings.join("\n")}</pre>
+				</details>
+			)}
 			<div className="toolbar">
 				<div className="tabs">
 					<button
 						type="button"
-						className={activeView === "architecture" ? "active" : ""}
+						className={
+							!showHealth && activeView === "architecture" ? "active" : ""
+						}
 						onClick={() => changeView("architecture")}
 					>
 						Architecture
 					</button>
 					<button
 						type="button"
-						className={activeView === "dependency" ? "active" : ""}
+						className={
+							!showHealth && activeView === "dependency" ? "active" : ""
+						}
 						onClick={() => changeView("dependency")}
 					>
 						Dependencies
 					</button>
+					<button
+						type="button"
+						className={showHealth ? "active" : ""}
+						onClick={() => setShowHealth(true)}
+					>
+						Analysis Health
+					</button>
 				</div>
-				<input
-					type="search"
-					aria-label="Search graph"
-					placeholder="Search projects or packages..."
-					value={query}
-					onChange={(event) => {
-						setQuery(event.target.value);
-						reset();
-					}}
-				/>
-				<label>
-					<input
-						type="checkbox"
-						checked={direct}
-						onChange={(event) => {
-							setDirect(event.target.checked);
-							reset();
-						}}
-					/>{" "}
-					Direct
-				</label>
-				<label>
-					<input
-						type="checkbox"
-						checked={transitive}
-						onChange={(event) => {
-							setTransitive(event.target.checked);
-							reset();
-						}}
-					/>{" "}
-					Transitive
-				</label>
-				<button type="button" aria-label="Zoom out" onClick={() => zoom(1.25)}>
-					−
-				</button>
-				<button type="button" aria-label="Zoom in" onClick={() => zoom(0.8)}>
-					+
-				</button>
-				<button type="button" onClick={() => setViewBox(null)}>
-					Fit
-				</button>
-				<span className="stats">
-					{visible.nodes.length} nodes · {visible.edges.length} edges
-				</span>
+				{!showHealth && (
+					<>
+						<input
+							type="search"
+							aria-label="Search graph"
+							placeholder="Search projects or packages..."
+							value={query}
+							onChange={(event) => {
+								setQuery(event.target.value);
+								reset();
+							}}
+						/>
+						<label>
+							<input
+								type="checkbox"
+								checked={direct}
+								onChange={(event) => {
+									setDirect(event.target.checked);
+									reset();
+								}}
+							/>{" "}
+							Direct
+						</label>
+						<label>
+							<input
+								type="checkbox"
+								checked={transitive}
+								onChange={(event) => {
+									setTransitive(event.target.checked);
+									reset();
+								}}
+							/>{" "}
+							Transitive
+						</label>
+						<button
+							type="button"
+							aria-label="Zoom out"
+							onClick={() => zoom(1.25)}
+						>
+							−
+						</button>
+						<button
+							type="button"
+							aria-label="Zoom in"
+							onClick={() => zoom(0.8)}
+						>
+							+
+						</button>
+						<button type="button" onClick={() => setViewBox(null)}>
+							Fit
+						</button>
+						<span className="stats">
+							{visible.nodes.length} nodes · {visible.edges.length} edges
+						</span>
+					</>
+				)}
 			</div>
-			{activeView === "architecture" && !report.architectureAvailable && (
-				<div className="notice">
-					Project references are unavailable in this report. Run depgraph
-					analyze again.
-				</div>
-			)}
-			<main>
+			{showHealth && <AnalysisHealthView report={report} />}
+			{!showHealth &&
+				activeView === "architecture" &&
+				!report.architectureAvailable && (
+					<div className="notice">
+						Project references are unavailable in this report. Run depgraph
+						analyze again.
+					</div>
+				)}
+			<main hidden={showHealth}>
 				<section className="graph" aria-label="Dependency graph">
 					<svg
 						ref={svg}

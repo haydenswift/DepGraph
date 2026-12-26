@@ -38,4 +38,50 @@ public sealed class DepGraphPathsTests
             repository.Delete(recursive: true);
         }
     }
+
+    [Fact]
+    public void ResolveSolutionPath_DiscoversSlnxAndIgnoresBuildDirectories()
+    {
+        var repository = Directory.CreateTempSubdirectory("depgraph-slnx-discovery");
+        try
+        {
+            var solution = Path.Combine(repository.FullName, "Example.slnx");
+            File.WriteAllText(solution, "");
+            var outputDirectory = Directory.CreateDirectory(Path.Combine(repository.FullName, "bin"));
+            File.WriteAllText(Path.Combine(outputDirectory.FullName, "Other.sln"), "");
+
+            var result = RepositoryAnalyzer.ResolveSolutionPath(DepGraphPaths.FromRepository(repository.FullName), null);
+
+            Assert.Equal(solution, result);
+        }
+        finally
+        {
+            repository.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ResolveSolutionPath_RequiresSelectionWhenBothFormatsExist()
+    {
+        var repository = Directory.CreateTempSubdirectory("depgraph-mixed-solutions");
+        try
+        {
+            File.WriteAllText(Path.Combine(repository.FullName, "Example.sln"), "");
+            var slnx = Path.Combine(repository.FullName, "Example.slnx");
+            File.WriteAllText(slnx, "");
+            var paths = DepGraphPaths.FromRepository(repository.FullName);
+
+            var error = Assert.Throws<InvalidOperationException>(() => RepositoryAnalyzer.ResolveSolutionPath(paths, null));
+            Assert.Contains(".slnx", error.Message);
+            Assert.Equal(slnx, RepositoryAnalyzer.ResolveSolutionPath(paths, "Example.slnx"));
+
+            Directory.CreateDirectory(paths.StateDirectory);
+            File.WriteAllText(Path.Combine(paths.StateDirectory, "config.json"), """{"solution":"Example.slnx"}""");
+            Assert.Equal(slnx, RepositoryAnalyzer.ResolveSolutionPath(paths, null));
+        }
+        finally
+        {
+            repository.Delete(recursive: true);
+        }
+    }
 }

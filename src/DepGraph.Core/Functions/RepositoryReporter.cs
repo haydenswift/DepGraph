@@ -26,12 +26,8 @@ public sealed class RepositoryReporter
                 "Analysis report not found. Run 'depgraph analyze' first.",
                 reportPath);
 
-        using var document = JsonDocument.Parse(File.ReadAllBytes(reportPath));
-        var root = document.RootElement;
-
-        var packages = JsonSerializer.Deserialize<IReadOnlyList<PackageProfile>>(
-            root.GetProperty("packages").GetRawText(),
-            JsonOptions) ?? [];
+        var analysis = AnalysisDocument.Parse(File.ReadAllBytes(reportPath));
+        var packages = analysis.Packages;
 
         var selected = packages;
         if (!string.IsNullOrWhiteSpace(packageId))
@@ -42,35 +38,29 @@ public sealed class RepositoryReporter
         }
 
         if (normalizedFormat == "json")
-            return Task.FromResult(GenerateJson(root, selected));
+            return Task.FromResult(GenerateJson(analysis, selected));
 
         if (normalizedFormat == "html")
         {
             var outputPath = Path.Combine(paths.ReportsDirectory, "dependency-graph.html");
-            File.WriteAllText(outputPath, GenerateHtml(root, selected));
+            File.WriteAllText(outputPath, GenerateHtml(analysis, selected));
             return Task.FromResult(outputPath);
         }
 
-        return Task.FromResult(GenerateText(root, selected, packageId));
+        return Task.FromResult(GenerateText(analysis, selected, packageId));
     }
 
-    private static string GenerateJson(JsonElement root, IReadOnlyList<PackageProfile> packages)
+    private static string GenerateJson(AnalysisDocument analysis, IReadOnlyList<PackageProfile> packages)
     {
         var result = new
         {
-            schemaVersion = root.TryGetProperty("schemaVersion", out var schemaVersion)
-                ? schemaVersion.GetInt32()
-                : 1,
-            solution = root.TryGetProperty("solution", out var solution)
-                ? solution.GetString()
-                : null,
-            analyzedAt = root.TryGetProperty("analyzedAt", out var analyzedAt)
-                ? analyzedAt.GetString()
-                : null,
-            projectCount = root.TryGetProperty("projectCount", out var projectCount)
-                ? projectCount.GetInt32()
-                : 0,
+            schemaVersion = analysis.SchemaVersion ?? AnalysisDocument.CurrentSchemaVersion,
+            solution = analysis.Solution,
+            analyzedAt = analysis.AnalyzedAt,
+            projectCount = analysis.ProjectCount,
             packageCount = packages.Count,
+            workspaceWarnings = analysis.WorkspaceWarnings,
+            analysisHealth = analysis.AnalysisHealth,
             packages
         };
 
@@ -78,23 +68,23 @@ public sealed class RepositoryReporter
     }
 
     private static string GenerateText(
-        JsonElement root,
+        AnalysisDocument analysis,
         IReadOnlyList<PackageProfile> packages,
         string? packageId)
     {
         var builder = new StringBuilder();
-        var solution = root.TryGetProperty("solution", out var solutionElement)
-            ? solutionElement.GetString()
-            : null;
-        var analyzedAt = root.TryGetProperty("analyzedAt", out var analyzedAtElement)
-            ? analyzedAtElement.GetString()
-            : null;
+        var solution = analysis.Solution;
+        var analyzedAt = analysis.AnalyzedAt;
 
         builder.AppendLine("DepGraph dependency report");
         if (!string.IsNullOrWhiteSpace(solution))
             builder.AppendLine($"Solution: {solution}");
-        if (!string.IsNullOrWhiteSpace(analyzedAt))
-            builder.AppendLine($"Analyzed: {analyzedAt}");
+        if (analyzedAt is not null)
+            builder.AppendLine($"Analyzed: {analyzedAt:O}");
+        foreach (var warning in analysis.WorkspaceWarnings ?? [])
+            builder.AppendLine($"Warning: {warning}");
+        foreach (var warning in analysis.AnalysisHealth?.RestoreWarnings ?? [])
+            builder.AppendLine($"Restore warning: {warning}");
 
         if (!string.IsNullOrWhiteSpace(packageId) && packages.Count == 0)
         {
@@ -124,22 +114,12 @@ public sealed class RepositoryReporter
     }
 
     private static string GenerateHtml(
-        JsonElement root,
+        AnalysisDocument analysis,
         IReadOnlyList<PackageProfile> packages)
     {
-        var recordedProjects = root.TryGetProperty("projects", out var projectsElement)
-            ? projectsElement.EnumerateArray().Select(project => project.GetString()
-                ?? throw new JsonException("Project name cannot be null."))
-            : Enumerable.Empty<string>();
-        var referenceProjects = root.TryGetProperty("projectReferences", out var referencesElement)
-            ? referencesElement.EnumerateArray().SelectMany(reference => new[]
-            {
-                reference.GetProperty("SourceProject").GetString()
-                    ?? throw new JsonException("Project reference source cannot be null."),
-                reference.GetProperty("TargetProject").GetString()
-                    ?? throw new JsonException("Project reference target cannot be null.")
-            })
-            : Enumerable.Empty<string>();
+        var recordedProjects = analysis.Projects ?? Enumerable.Empty<string>();
+        var referenceProjects = (analysis.ProjectReferences ?? Enumerable.Empty<ProjectReference>())
+            .SelectMany(reference => new[] { reference.SourceProject, reference.TargetProject });
         var projectNames = packages
             .SelectMany(package => package.DirectProjects
                 .Concat(package.TransitiveProjects)
@@ -200,37 +180,34 @@ public sealed class RepositoryReporter
             }))
             .ToArray();
 
-        var architectureEdges = root.TryGetProperty("projectReferences", out var referenceElement)
-            && referenceElement.ValueKind == JsonValueKind.Array
-                ? referenceElement.EnumerateArray()
+        var architectureEdges = (analysis.ProjectReferences ?? Enumerable.Empty<ProjectReference>())
                     .Select(reference => new
                     {
-                        source = $"project:{reference.GetProperty("SourceProject").GetString()}",
-                        target = $"project:{reference.GetProperty("TargetProject").GetString()}",
+                        source = $"project:{reference.SourceProject}",
+                        target = $"project:{reference.TargetProject}",
                         kind = "project-reference",
                         label = "Project reference"
                     })
                     .DistinctBy(edge => $"{edge.source}|{edge.target}")
-                    .ToArray()
-                : [];
+                    .ToArray();
 
-        var solution = root.TryGetProperty("solution", out var solutionElement)
-            ? solutionElement.GetString() ?? ""
-            : "";
-        var analyzedAt = root.TryGetProperty("analyzedAt", out var analyzedAtElement)
-            ? analyzedAtElement.GetString() ?? ""
-            : "";
+        var solution = analysis.Solution ?? "";
+        var analyzedAt = analysis.AnalyzedAt?.ToString("O") ?? "";
 
         var graphJson = JsonSerializer.Serialize(
             new
             {
                 nodes = graphNodes,
+                schemaVersion = AnalysisDocument.CurrentSchemaVersion,
+                workspaceWarnings = analysis.WorkspaceWarnings ?? [],
+                workspaceWarningsAvailable = analysis.WorkspaceWarnings is not null,
+                analysisHealth = analysis.AnalysisHealth,
                 edges = graphEdges,
                 architectureEdges,
                 evidence = graphEvidence,
                 solution,
                 analyzedAt,
-                architectureAvailable = root.TryGetProperty("projectReferences", out _),
+                architectureAvailable = analysis.ProjectReferences is not null,
                 packages = packages.Select(package => new
                 {
                     packageId = package.PackageId,
