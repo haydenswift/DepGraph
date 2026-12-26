@@ -23,13 +23,6 @@ public sealed class RepositoryAnalyzer
         DepGraphPaths.EnsureDirectories(paths);
 
         var resolvedSolution = ResolveSolutionPath(paths, solutionPath);
-        if (resolvedSolution.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new NotSupportedException(
-                "The current analyzer supports classic .sln files. " +
-                "Convert the solution with 'dotnet sln <solution>.slnx migrate' or provide a .sln path.");
-        }
-
         await RestoreAsync(resolvedSolution);
         EnsureMsBuildLocator();
 
@@ -112,25 +105,33 @@ public sealed class RepositoryAnalyzer
             }
         }
 
-        var slnFiles = Directory
-            .GetFiles(paths.RootDirectory, "*.sln", SearchOption.AllDirectories)
+        var solutionFiles = Directory
+            .EnumerateFiles(paths.RootDirectory, "*.sln*", new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                MatchCasing = MatchCasing.CaseInsensitive,
+                IgnoreInaccessible = false,
+                AttributesToSkip = 0
+            })
+            .Where(path => Path.GetExtension(path).Equals(".sln", StringComparison.OrdinalIgnoreCase) ||
+                           Path.GetExtension(path).Equals(".slnx", StringComparison.OrdinalIgnoreCase))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}",
                 StringComparison.Ordinal))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}",
                 StringComparison.Ordinal))
             .ToArray();
 
-        if (slnFiles.Length == 1)
-            return slnFiles[0];
+        if (solutionFiles.Length == 1)
+            return solutionFiles[0];
 
-        if (slnFiles.Length > 1)
+        if (solutionFiles.Length > 1)
         {
             throw new InvalidOperationException(
-                "Multiple .sln files were found. Specify one with --solution or run 'depgraph init --solution <path>'.");
+                "Multiple .sln or .slnx files were found. Specify one with --solution or run 'depgraph init --solution <path>'.");
         }
 
         throw new InvalidOperationException(
-            "No .sln file was found. Specify one with --solution or run 'depgraph init --solution <path>'.");
+            "No .sln or .slnx file was found. Specify one with --solution or run 'depgraph init --solution <path>'.");
     }
 
     private static async Task RestoreAsync(string solutionPath)

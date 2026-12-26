@@ -63,4 +63,5 @@ npm test
 Node.js 22.12–22.x, 24.x, or 26+ is required for web development. Run
 `dotnet build` after rebuilding the assets to embed the updated UI.
 
-Classic `.sln` files are currently supported. `.slnx` needs conversion or project-based solution discovery in a later phase.
+Both `.sln` and `.slnx` solutions are supported. When more than one solution is
+found, select one with `--solution` or configure it with `depgraph init --solution <path>`.
