@@ -6,4 +6,6 @@
 *.user
 *.suo
 *.log
+**/node_modules/
+src/DepGraph.Web/dist/
 

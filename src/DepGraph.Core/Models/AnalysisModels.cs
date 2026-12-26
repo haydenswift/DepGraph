@@ -22,3 +22,7 @@ public sealed record AnalysisResult(
     IReadOnlyList<PackageProfile> Packages,
     IReadOnlyList<string> WorkspaceWarnings,
     string SolutionPath);
+
+public sealed record ProjectReference(
+    string SourceProject,
+    string TargetProject);

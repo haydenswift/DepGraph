@@ -6,6 +6,7 @@ The initial implementation separates the command-line experience from the reusab
 
 - `src/DepGraph.Cli` — command-line entry point and System.CommandLine definitions.
 - `src/DepGraph.Core` — repository analysis, dependency graph, and knowledge-base logic.
+- `src/DepGraph.Web` — TypeScript/React source for the offline HTML report.
 - `tests/DepGraph.Core.Tests` — unit tests for core behavior.
 - `spikes/roslyn-feasibility` — exploratory Roslyn and project-reference propagation prototypes.
 
@@ -21,7 +22,7 @@ dotnet run --project src/DepGraph.Cli -- --help
 ```bash
 depgraph init [--solution <path>]
 depgraph analyze [--solution <path>]
-depgraph report [--package <package-id>] [--format <text|json>]
+depgraph report [--package <package-id>] [--format <text|json|html>]
 ```
 
 `init` creates the repository-local `.depgraph` configuration and knowledge directories.
@@ -39,5 +40,27 @@ adds evidence for resolved project-to-project call chains, and writes:
 - `depgraph report --package Newtonsoft.Json`
 - `depgraph report --format json`
 - `depgraph report --package Newtonsoft.Json --format json`
+- `depgraph report --format html`
+
+The HTML report is written to `.depgraph/reports/dependency-graph.html` in the
+target repository and can be opened directly, offline. Run `analyze` again to
+include project references in older reports.
+
+### Developing the report UI
+
+The CLI embeds the prebuilt files in `src/DepGraph.Web/generated`, so users do
+not need Node.js to generate reports. After editing the web application, rebuild
+and commit those assets alongside the source:
+
+```bash
+cd src/DepGraph.Web
+npm ci
+npm run check
+npm run build
+npm test
+```
+
+Node.js 22.12–22.x, 24.x, or 26+ is required for web development. Run
+`dotnet build` after rebuilding the assets to embed the updated UI.
 
 Classic `.sln` files are currently supported. `.slnx` needs conversion or project-based solution discovery in a later phase.
