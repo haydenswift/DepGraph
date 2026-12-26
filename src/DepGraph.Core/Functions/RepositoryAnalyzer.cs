@@ -72,7 +72,7 @@ public sealed class RepositoryAnalyzer
             var assetsPresent = File.Exists(assetsPath);
             if (!assetsPresent)
                 workspaceWarnings.Enqueue($"Package assets are missing for project '{project.Name}': {assetsPath}");
-            var packageIndex = PackageAssetsIndex.Load(assetsPath);
+            var packageIndex = PackageAssetsIndex.Load(assetsPath, project.Name, relativePath);
             var projectDirectory = Path.GetDirectoryName(project.FilePath)!;
             
             var hits = await FindDirectUsageAsync(
@@ -502,7 +502,8 @@ Observations come from restored NuGet assets and Roslyn semantic analysis. Refle
                 .ThenBy(reference => reference.TargetProject, StringComparer.OrdinalIgnoreCase).ToArray(),
             Packages = packages,
             WorkspaceWarnings = workspaceWarnings,
-            AnalysisHealth = analysisHealth
+            AnalysisHealth = analysisHealth,
+            DependencyGraphs = contexts.SelectMany(context => context.Report.PackageIndex.DependencyGraphs).ToArray()
         };
 
         analysis.Validate();

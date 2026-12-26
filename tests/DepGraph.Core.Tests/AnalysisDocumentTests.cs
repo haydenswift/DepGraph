@@ -19,6 +19,7 @@ public sealed class AnalysisDocumentTests
     [InlineData("""{"packages":[],"analysisHealth":{"ProjectOutcomes":[{"Name":"P","Path":"P.csproj","Status":"skipped","Reason":null,"PackageAssetsPresent":null}],"RestoreWarnings":[]}}""", "invalid analysis health")]
     [InlineData("""{"packages":[],"analysisHealth":{"ProjectOutcomes":[{"Name":"P","Path":"P.csproj","Status":"analyzed","Reason":null}],"RestoreWarnings":[]}}""", "PackageAssetsPresent")]
     [InlineData("""{"packages":[],"analysisHealth":{"ProjectOutcomes":[],"RestoreWarnings":[null]}}""", "invalid analysis health")]
+    [InlineData("""{"packages":[],"dependencyGraphs":[{"Project":"P","ProjectPath":"P.csproj","Target":"net10.0","Nodes":[],"Roots":["missing"],"Edges":[],"Warnings":[]}]}""", "invalid dependency graph references")]
     public void Parse_RejectsUnsupportedOrMalformedReports(string json, string expectedMessage)
     {
         var exception = Assert.Throws<JsonException>(() => AnalysisDocument.Parse(Encoding.UTF8.GetBytes(json)));

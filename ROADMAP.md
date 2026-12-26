@@ -24,8 +24,8 @@ Unless marked otherwise, items below are proposed.
   workspace warnings, package-assets availability, and known limitations.
   Projects that never load into the workspace may be absent from these counts.
 - Project-to-project references and project-to-package direct/transitive
-  associations are recorded. Package-to-package dependency chains are not yet
-  represented.
+  associations are recorded. The package-path report also records resolved
+  dependency relationships from project assets per target framework/runtime.
 - The `incremental` analyzer parameter is not currently used by the CLI and
   does not implement incremental analysis.
 - Classic `.sln` and XML `.slnx` solutions are supported for discovery and
@@ -83,7 +83,7 @@ Unless marked otherwise, items below are proposed.
 
 **Package reporting**
 
-- [ ] Capture actual package-to-package dependency edges from restored assets.
+- [x] Capture actual package-to-package dependency edges from restored assets.
       Explain **why a package is present** with one or more dependency paths.
 - [ ] Show direct and transitive dependencies by project, framework, and resolved
       version, including multiple versions and version inconsistencies.

@@ -42,6 +42,23 @@ export interface AnalysisHealth {
 	restoreWarnings: string[];
 }
 
+export interface DependencyNode {
+	key: string;
+	name: string;
+	version: string;
+	type: "package" | "project";
+}
+
+export interface DependencyGraph {
+	project: string;
+	projectPath: string;
+	target: string;
+	nodes: DependencyNode[];
+	roots: string[];
+	edges: { source: string; target: string }[];
+	warnings: string[];
+}
+
 export interface GraphReport {
 	schemaVersion: 1;
 	nodes: GraphNode[];
@@ -52,6 +69,7 @@ export interface GraphReport {
 	workspaceWarnings: string[];
 	workspaceWarningsAvailable: boolean;
 	analysisHealth: AnalysisHealth | null;
+	dependencyGraphs: DependencyGraph[] | null;
 	solution: string;
 	analyzedAt: string;
 	architectureAvailable: boolean;
@@ -143,6 +161,50 @@ function isAnalysisHealth(value: unknown): value is AnalysisHealth {
 	);
 }
 
+function isDependencyGraph(value: unknown): value is DependencyGraph {
+	if (
+		!isRecord(value) ||
+		typeof value.project !== "string" ||
+		!value.project.trim() ||
+		typeof value.projectPath !== "string" ||
+		!value.projectPath.trim() ||
+		typeof value.target !== "string" ||
+		!value.target.trim() ||
+		!Array.isArray(value.nodes) ||
+		!value.nodes.every(
+			(node: unknown) =>
+				isRecord(node) &&
+				typeof node.key === "string" &&
+				!!node.key.trim() &&
+				typeof node.name === "string" &&
+				!!node.name.trim() &&
+				typeof node.version === "string" &&
+				!!node.version.trim() &&
+				(node.type === "package" || node.type === "project"),
+		) ||
+		!isStringArray(value.roots) ||
+		!Array.isArray(value.edges) ||
+		!isStringArray(value.warnings) ||
+		!value.warnings.every((warning) => !!warning.trim())
+	)
+		return false;
+	const keys = new Set(
+		value.nodes.map((node: DependencyNode) => node.key.toLowerCase()),
+	);
+	return (
+		keys.size === value.nodes.length &&
+		value.roots.every((root) => keys.has(root.toLowerCase())) &&
+		value.edges.every(
+			(edge: unknown) =>
+				isRecord(edge) &&
+				typeof edge.source === "string" &&
+				typeof edge.target === "string" &&
+				keys.has(edge.source.toLowerCase()) &&
+				keys.has(edge.target.toLowerCase()),
+		)
+	);
+}
+
 export function parseGraphReport(text: string): GraphReport {
 	let value: unknown;
 	try {
@@ -175,6 +237,9 @@ export function parseGraphReport(text: string): GraphReport {
 		typeof value.workspaceWarningsAvailable !== "boolean" ||
 		(value.analysisHealth !== null &&
 			!isAnalysisHealth(value.analysisHealth)) ||
+		(value.dependencyGraphs != null &&
+			(!Array.isArray(value.dependencyGraphs) ||
+				!value.dependencyGraphs.every(isDependencyGraph))) ||
 		typeof value.solution !== "string" ||
 		typeof value.analyzedAt !== "string" ||
 		typeof value.architectureAvailable !== "boolean"
@@ -193,6 +258,7 @@ export function parseGraphReport(text: string): GraphReport {
 		workspaceWarnings: value.workspaceWarnings,
 		workspaceWarningsAvailable: value.workspaceWarningsAvailable,
 		analysisHealth: value.analysisHealth,
+		dependencyGraphs: value.dependencyGraphs ?? null,
 		solution: value.solution,
 		analyzedAt: value.analyzedAt,
 		architectureAvailable: value.architectureAvailable,

@@ -23,6 +23,10 @@
       }
     },
     "packages": { "type": "array", "items": { "$ref": "#/$defs/package" } },
+    "dependencyGraphs": {
+      "type": ["array", "null"],
+      "items": { "$ref": "#/$defs/dependencyGraph" }
+    },
     "workspaceWarnings": {
       "type": ["array", "null"],
       "items": { "type": "string" }
@@ -45,6 +49,41 @@
   "$defs": {
     "name": { "type": "string", "pattern": "\\S" },
     "names": { "type": "array", "items": { "$ref": "#/$defs/name" } },
+    "dependencyGraph": {
+      "type": "object",
+      "required": ["Project", "ProjectPath", "Target", "Nodes", "Roots", "Edges", "Warnings"],
+      "properties": {
+        "Project": { "$ref": "#/$defs/name" },
+        "ProjectPath": { "$ref": "#/$defs/name" },
+        "Target": { "$ref": "#/$defs/name" },
+        "Nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["Key", "Name", "Version", "Type"],
+            "properties": {
+              "Key": { "$ref": "#/$defs/name" },
+              "Name": { "$ref": "#/$defs/name" },
+              "Version": { "$ref": "#/$defs/name" },
+              "Type": { "enum": ["package", "project"] }
+            }
+          }
+        },
+        "Roots": { "$ref": "#/$defs/names" },
+        "Edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["Source", "Target"],
+            "properties": {
+              "Source": { "$ref": "#/$defs/name" },
+              "Target": { "$ref": "#/$defs/name" }
+            }
+          }
+        },
+        "Warnings": { "$ref": "#/$defs/names" }
+      }
+    },
     "projectOutcome": {
       "type": "object",
       "required": ["Name", "Path", "Status", "Reason", "PackageAssetsPresent"],

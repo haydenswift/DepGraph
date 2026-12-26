@@ -143,6 +143,51 @@ public sealed class RepositoryReporterHtmlTests
     }
 
     [Fact]
+    public async Task GenerateAsync_PackageFilterKeepsOnlyRelevantDependencyPaths()
+    {
+        var repository = Directory.CreateTempSubdirectory("depgraph-path-filter-test");
+        try
+        {
+            var reportDirectory = Path.Combine(repository.FullName, ".depgraph", "reports");
+            Directory.CreateDirectory(reportDirectory);
+            var data = new
+            {
+                packages = new[] { new PackageProfile("Child", "2", ["App"], [], []) },
+                dependencyGraphs = new[]
+                {
+                    new DependencyGraph("App", "App.csproj", "net10.0",
+                        [new("Parent/1", "Parent", "1", "package"),
+                         new("Child/2", "Child", "2", "package"),
+                         new("Other/1", "Other", "1", "package")],
+                        ["Parent/1", "Other/1"],
+                        [new("Parent/1", "Child/2")], [])
+                }
+            };
+            await File.WriteAllTextAsync(Path.Combine(reportDirectory, "analysis.json"), JsonSerializer.Serialize(data));
+            var reporter = new RepositoryReporter();
+            var json = await reporter.GenerateAsync(repository.FullName, "child", "json");
+            using var document = JsonDocument.Parse(json);
+            var nodes = document.RootElement.GetProperty("dependencyGraphs")[0].GetProperty("Nodes").EnumerateArray()
+                .Select(node => node.GetProperty("Name").GetString() ?? throw new JsonException("Missing node name.")).ToArray();
+            Assert.Equal(["Parent", "Child"], nodes);
+
+            var path = await reporter.GenerateAsync(repository.FullName, "child", "html");
+            var html = await File.ReadAllTextAsync(path);
+            const string dataStart = "<script type=\"application/json\" id=\"depgraph-data\">";
+            var start = html.IndexOf(dataStart, StringComparison.Ordinal) + dataStart.Length;
+            var end = html.IndexOf("</script>", start, StringComparison.Ordinal);
+            using var graph = JsonDocument.Parse(html[start..end]);
+            var htmlNodes = graph.RootElement.GetProperty("dependencyGraphs")[0].GetProperty("nodes").EnumerateArray()
+                .Select(node => node.GetProperty("name").GetString() ?? throw new JsonException("Missing node name.")).ToArray();
+            Assert.Equal(nodes, htmlNodes);
+        }
+        finally
+        {
+            repository.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task GenerateAsync_HtmlSupportsPackageFilter()
     {
         var repository = Directory.CreateTempSubdirectory("depgraph-html-filter-test");

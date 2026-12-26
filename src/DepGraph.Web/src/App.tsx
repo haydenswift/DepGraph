@@ -1,6 +1,7 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnalysisHealthView } from "./views/reports/AnalysisHealthView/AnalysisHealthView";
+import { WhyPackageView } from "./views/reports/WhyPackageView/WhyPackageView";
 import type { Point } from "./layout";
 import { edgePath, layoutGraph } from "./layout";
 import type { GraphNode, GraphReport, GraphView } from "./model";
@@ -24,7 +25,9 @@ interface Drag {
 
 export function App({ report }: { report: GraphReport }) {
 	const [activeView, setActiveView] = useState<GraphView>("architecture");
-	const [showHealth, setShowHealth] = useState(false);
+	const [activeReport, setActiveReport] = useState<"health" | "why" | null>(
+		null,
+	);
 	const [query, setQuery] = useState("");
 	const [direct, setDirect] = useState(true);
 	const [transitive, setTransitive] = useState(true);
@@ -61,7 +64,7 @@ export function App({ report }: { report: GraphReport }) {
 	}
 
 	function changeView(next: GraphView) {
-		setShowHealth(false);
+		setActiveReport(null);
 		setActiveView(next);
 		setQuery("");
 		reset();
@@ -179,7 +182,7 @@ export function App({ report }: { report: GraphReport }) {
 					<button
 						type="button"
 						className={
-							!showHealth && activeView === "architecture" ? "active" : ""
+							!activeReport && activeView === "architecture" ? "active" : ""
 						}
 						onClick={() => changeView("architecture")}
 					>
@@ -188,7 +191,7 @@ export function App({ report }: { report: GraphReport }) {
 					<button
 						type="button"
 						className={
-							!showHealth && activeView === "dependency" ? "active" : ""
+							!activeReport && activeView === "dependency" ? "active" : ""
 						}
 						onClick={() => changeView("dependency")}
 					>
@@ -196,13 +199,20 @@ export function App({ report }: { report: GraphReport }) {
 					</button>
 					<button
 						type="button"
-						className={showHealth ? "active" : ""}
-						onClick={() => setShowHealth(true)}
+						className={activeReport === "health" ? "active" : ""}
+						onClick={() => setActiveReport("health")}
 					>
 						Analysis Health
 					</button>
+					<button
+						type="button"
+						className={activeReport === "why" ? "active" : ""}
+						onClick={() => setActiveReport("why")}
+					>
+						Why this package?
+					</button>
 				</div>
-				{!showHealth && (
+				{!activeReport && (
 					<>
 						<input
 							type="search"
@@ -259,8 +269,9 @@ export function App({ report }: { report: GraphReport }) {
 					</>
 				)}
 			</div>
-			{showHealth && <AnalysisHealthView report={report} />}
-			{!showHealth &&
+			{activeReport === "health" && <AnalysisHealthView report={report} />}
+			{activeReport === "why" && <WhyPackageView report={report} />}
+			{!activeReport &&
 				activeView === "architecture" &&
 				!report.architectureAvailable && (
 					<div className="notice">
@@ -268,7 +279,7 @@ export function App({ report }: { report: GraphReport }) {
 						analyze again.
 					</div>
 				)}
-			<main hidden={showHealth}>
+			<main hidden={activeReport !== null}>
 				<section className="graph" aria-label="Dependency graph">
 					<svg
 						ref={svg}

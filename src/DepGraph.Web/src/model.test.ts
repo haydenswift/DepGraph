@@ -28,6 +28,7 @@ it("filters package relationships without losing the connected project", () => {
 		workspaceWarnings: [],
 		workspaceWarningsAvailable: true,
 		analysisHealth: null,
+		dependencyGraphs: null,
 		solution: "",
 		analyzedAt: "",
 		architectureAvailable: true,
@@ -39,6 +40,28 @@ it("filters package relationships without losing the connected project", () => {
 		filterGraph(report, "dependency", "json", false, true).edges,
 	).toHaveLength(0);
 	expect(parseGraphReport(JSON.stringify(report))).toEqual(report);
+	const { dependencyGraphs: _, ...legacyReport } = report;
+	expect(
+		parseGraphReport(JSON.stringify(legacyReport)).dependencyGraphs,
+	).toBeNull();
+	expect(() =>
+		parseGraphReport(
+			JSON.stringify({
+				...report,
+				dependencyGraphs: [
+					{
+						project: "App",
+						projectPath: "App.csproj",
+						target: "net10.0",
+						nodes: [],
+						roots: ["missing"],
+						edges: [],
+						warnings: [],
+					},
+				],
+			}),
+		),
+	).toThrow("incomplete or invalid");
 	expect(() =>
 		parseGraphReport(JSON.stringify({ ...report, workspaceWarnings: [null] })),
 	).toThrow("incomplete or invalid");

@@ -130,6 +130,14 @@ public sealed class SlnxAnalysisIntegrationTests
             Assert.Contains("App", profile.DirectProjects);
             var child = Assert.Single(analysis.Packages, package => package.PackageId == "depgraph.test.child");
             Assert.Contains("App", child.TransitiveProjects);
+            var dependencyGraph = Assert.Single(analysis.DependencyGraphs!, graph =>
+                graph.Project == "App" && graph.Target == "net10.0");
+            Assert.Contains(dependencyGraph.Roots, root => root.StartsWith("depgraph.test.sample/", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(dependencyGraph.Roots, root => root.StartsWith("Library/", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(dependencyGraph.Edges, edge =>
+                edge.Source.StartsWith("depgraph.test.sample/", StringComparison.OrdinalIgnoreCase) &&
+                edge.Target.StartsWith("depgraph.test.child/", StringComparison.OrdinalIgnoreCase));
+            Assert.Empty(dependencyGraph.Warnings);
             Assert.Equal(2, analysis.AnalysisHealth!.ProjectOutcomes.Count);
             Assert.All(analysis.AnalysisHealth.ProjectOutcomes, project => Assert.Equal("analyzed", project.Status));
 

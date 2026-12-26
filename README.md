@@ -57,7 +57,7 @@ package counts, while the final summary remains on standard output.
 
 The HTML report is written to `.depgraph/reports/dependency-graph.html` in the
 target repository and can be opened directly, offline. Run `analyze` again to
-include project references and Analysis Health details in older reports.
+include project references, Analysis Health and package paths in older reports.
 
 ### Report contract and completeness
 
@@ -68,13 +68,15 @@ missing project lists and references are treated as unavailable. JSON report
 output labels these reports version 1. Null or unsupported versions and invalid
 required fields are rejected before generating a report. In addition to the
 schema, validation requires each usage record's package ID to match its parent
-package (case-insensitively).
+package and dependency graph references to name recorded nodes (both
+case-insensitively).
 
 Analysis warnings are saved in the report and displayed in text, JSON, and HTML
 output; skipped projects or missing package assets can make results incomplete.
 These warnings do not guarantee that all sources of incompleteness are detected.
 Project-name collisions, framework-specific resolutions, and package-to-package
-dependency chains are not yet fully represented.
+dependency chains are not yet fully represented in the existing graph and
+package summaries.
 
 The HTML report's **Analysis Health** tab shows project outcomes, whether each
 analyzed project's package-assets file was found, restore warnings, workspace
@@ -86,6 +88,15 @@ without health data show it as not recorded; rerun `analyze` to collect it.
 Failed analysis or restore leaves the previous report in place, so check the
 analysis timestamp. Restore warning capture is based on warning lines in
 `dotnet restore` output.
+
+The **Why this package?** report reconstructs dependency paths from each
+analyzed project's default `obj/project.assets.json`, retaining resolved
+versions and target frameworks/runtime identifiers. Project references can
+appear in paths. Missing assets, unresolved relationships, and skipped projects
+can make results incomplete; warnings are shown in the report. Path exploration
+is limited to 100 results, 40 dependency levels, or 50,000 search steps. Older
+analyses must be rerun to record path data. Paths describe restored dependencies,
+not runtime usage or upgrade compatibility.
 
 ### Developing the report UI
 

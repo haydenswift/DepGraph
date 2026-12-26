@@ -38,6 +38,9 @@ public sealed class AnalysisDocument
     [JsonPropertyName("analysisHealth")]
     public AnalysisHealth? AnalysisHealth { get; init; }
 
+    [JsonPropertyName("dependencyGraphs")]
+    public IReadOnlyList<DependencyGraph>? DependencyGraphs { get; init; }
+
     public static AnalysisDocument Parse(ReadOnlySpan<byte> json)
     {
         using var root = JsonDocument.Parse(json.ToArray());
@@ -78,6 +81,26 @@ public sealed class AnalysisDocument
                  (project.Status == "skipped" && (string.IsNullOrWhiteSpace(project.Reason) || project.PackageAssetsPresent is not null)) ||
                  (project.Status == "analyzed" && (project.Reason is not null || project.PackageAssetsPresent is null || project.Path is null)))))
             throw new JsonException("Analysis report contains invalid analysis health data.");
+        if (DependencyGraphs is not null)
+        {
+            foreach (var graph in DependencyGraphs)
+            {
+                if (graph is null || string.IsNullOrWhiteSpace(graph.Project) ||
+                    string.IsNullOrWhiteSpace(graph.ProjectPath) || string.IsNullOrWhiteSpace(graph.Target) ||
+                    graph.Nodes is null || graph.Roots is null || graph.Edges is null || graph.Warnings is null ||
+                    graph.Warnings.Any(string.IsNullOrWhiteSpace) ||
+                    graph.Nodes.Any(node => node is null || string.IsNullOrWhiteSpace(node.Key) ||
+                        string.IsNullOrWhiteSpace(node.Name) || string.IsNullOrWhiteSpace(node.Version) ||
+                        (node.Type != "package" && node.Type != "project")))
+                    throw new JsonException("Analysis report contains an invalid dependency graph.");
+                var keys = graph.Nodes.Select(node => node.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (keys.Count != graph.Nodes.Count ||
+                    graph.Roots.Any(root => root is null || !keys.Contains(root)) ||
+                    graph.Edges.Any(edge => edge is null || edge.Source is null || edge.Target is null ||
+                        !keys.Contains(edge.Source) || !keys.Contains(edge.Target)))
+                    throw new JsonException("Analysis report contains invalid dependency graph references.");
+            }
+        }
         foreach (var package in Packages)
         {
             if (package is null || string.IsNullOrWhiteSpace(package.PackageId) ||

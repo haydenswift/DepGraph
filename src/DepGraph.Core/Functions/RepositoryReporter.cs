@@ -32,12 +32,12 @@ public sealed class RepositoryReporter
         }
 
         if (normalizedFormat == "json")
-            return Task.FromResult(GenerateJson(analysis, selected));
+            return Task.FromResult(GenerateJson(analysis, selected, packageId));
 
         if (normalizedFormat == "html")
         {
             var outputPath = Path.Combine(paths.ReportsDirectory, "dependency-graph.html");
-            File.WriteAllText(outputPath, HtmlReportRenderer.Render(GenerateGraphJson(analysis, selected)));
+            File.WriteAllText(outputPath, HtmlReportRenderer.Render(GenerateGraphJson(analysis, selected, packageId)));
             return Task.FromResult(outputPath);
         }
 
@@ -60,7 +60,7 @@ public sealed class RepositoryReporter
         return AnalysisDocument.Parse(File.ReadAllBytes(reportPath));
     }
 
-    private static string GenerateJson(AnalysisDocument analysis, IReadOnlyList<PackageProfile> packages)
+    private static string GenerateJson(AnalysisDocument analysis, IReadOnlyList<PackageProfile> packages, string? packageId)
     {
         var result = new
         {
@@ -71,6 +71,7 @@ public sealed class RepositoryReporter
             packageCount = packages.Count,
             workspaceWarnings = analysis.WorkspaceWarnings,
             analysisHealth = analysis.AnalysisHealth,
+            dependencyGraphs = SelectDependencyGraphs(analysis.DependencyGraphs, packageId),
             packages
         };
 
@@ -125,7 +126,8 @@ public sealed class RepositoryReporter
 
     private static string GenerateGraphJson(
         AnalysisDocument analysis,
-        IReadOnlyList<PackageProfile> packages)
+        IReadOnlyList<PackageProfile> packages,
+        string? packageId = null)
     {
         var recordedProjects = analysis.Projects ?? Enumerable.Empty<string>();
         var referenceProjects = (analysis.ProjectReferences ?? Enumerable.Empty<ProjectReference>())
@@ -212,6 +214,7 @@ public sealed class RepositoryReporter
                 workspaceWarnings = analysis.WorkspaceWarnings ?? [],
                 workspaceWarningsAvailable = analysis.WorkspaceWarnings is not null,
                 analysisHealth = analysis.AnalysisHealth,
+                dependencyGraphs = SelectDependencyGraphs(analysis.DependencyGraphs, packageId),
                 edges = graphEdges,
                 architectureEdges,
                 evidence = graphEvidence,
@@ -230,6 +233,44 @@ public sealed class RepositoryReporter
             .Replace("</", "<\\/", StringComparison.Ordinal);
 
         return graphJson;
+    }
+
+    private static IReadOnlyList<DependencyGraph>? SelectDependencyGraphs(
+        IReadOnlyList<DependencyGraph>? graphs, string? packageId)
+    {
+        if (graphs is null || string.IsNullOrWhiteSpace(packageId))
+            return graphs;
+
+        return graphs.Select(graph =>
+        {
+            var forward = graph.Edges.ToLookup(edge => edge.Source, edge => edge.Target, StringComparer.OrdinalIgnoreCase);
+            var reverse = graph.Edges.ToLookup(edge => edge.Target, edge => edge.Source, StringComparer.OrdinalIgnoreCase);
+            static HashSet<string> Reachable(IEnumerable<string> starts, ILookup<string, string> links)
+            {
+                var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var pending = new Stack<string>(starts);
+                while (pending.TryPop(out var current))
+                {
+                    if (!visited.Add(current))
+                        continue;
+                    foreach (var next in links[current])
+                        pending.Push(next);
+                }
+                return visited;
+            }
+
+            var fromRoots = Reachable(graph.Roots, forward);
+            var toPackage = Reachable(graph.Nodes
+                .Where(node => node.Type == "package" && node.Name.Equals(packageId, StringComparison.OrdinalIgnoreCase))
+                .Select(node => node.Key), reverse);
+            fromRoots.IntersectWith(toPackage);
+            return graph with
+            {
+                Nodes = graph.Nodes.Where(node => fromRoots.Contains(node.Key)).ToArray(),
+                Roots = graph.Roots.Where(fromRoots.Contains).ToArray(),
+                Edges = graph.Edges.Where(edge => fromRoots.Contains(edge.Source) && fromRoots.Contains(edge.Target)).ToArray()
+            };
+        }).ToArray();
     }
 
     private static string FormatProjects(IReadOnlyList<string> projects) =>

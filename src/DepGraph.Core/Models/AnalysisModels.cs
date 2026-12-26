@@ -40,3 +40,22 @@ public sealed record ProjectAnalysisOutcome(
 public sealed record AnalysisHealth(
     [property: JsonRequired] IReadOnlyList<ProjectAnalysisOutcome> ProjectOutcomes,
     [property: JsonRequired] IReadOnlyList<string> RestoreWarnings);
+
+public sealed record DependencyNode(
+    [property: JsonRequired] string Key,
+    [property: JsonRequired] string Name,
+    [property: JsonRequired] string Version,
+    [property: JsonRequired] string Type);
+
+public sealed record DependencyEdge(
+    [property: JsonRequired] string Source,
+    [property: JsonRequired] string Target);
+
+public sealed record DependencyGraph(
+    [property: JsonRequired] string Project,
+    [property: JsonRequired] string ProjectPath,
+    [property: JsonRequired] string Target,
+    [property: JsonRequired] IReadOnlyList<DependencyNode> Nodes,
+    [property: JsonRequired] IReadOnlyList<string> Roots,
+    [property: JsonRequired] IReadOnlyList<DependencyEdge> Edges,
+    [property: JsonRequired] IReadOnlyList<string> Warnings);

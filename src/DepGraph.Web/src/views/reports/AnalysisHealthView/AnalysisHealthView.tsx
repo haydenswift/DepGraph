@@ -136,7 +136,7 @@ export function AnalysisHealthView({ report }: { report: GraphReport }) {
 					</li>
 					<li>
 						Projects with duplicate names and framework-specific resolutions may
-						be combined. Package-to-package paths are not recorded.
+						be combined in the dependency graph and package summaries.
 					</li>
 					<li>
 						Reflection, dynamic loading, configuration and runtime usage may not
