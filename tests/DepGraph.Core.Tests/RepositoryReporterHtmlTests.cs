@@ -21,6 +21,8 @@ public sealed class RepositoryReporterHtmlTests
                   "analyzedAt": "2026-12-26T00:00:00Z",
                   "projectCount": 1,
                   "packageCount": 1,
+                  "projects": ["Api", "Independent"],
+                  "projectReferences": [{"SourceProject":"Api","TargetProject":"Independent"}],
                   "packages": [
                     {
                       "PackageId": "Newtonsoft.Json",
@@ -58,8 +60,49 @@ public sealed class RepositoryReporterHtmlTests
             Assert.Contains("Api", html);
             Assert.Contains("project:Api", html);
             Assert.Contains("package:Newtonsoft.Json", html);
-            Assert.Contains("id=\"search\"", html);
-            Assert.Contains("id=\"fitGraph\"", html);
+            Assert.DoesNotContain("<script src=", html);
+            const string dataStart = "<script type=\"application/json\" id=\"depgraph-data\">";
+            var start = html.IndexOf(dataStart, StringComparison.Ordinal) + dataStart.Length;
+            var end = html.IndexOf("</script>", start, StringComparison.Ordinal);
+            using var graph = JsonDocument.Parse(html[start..end]);
+            Assert.Contains(graph.RootElement.GetProperty("nodes").EnumerateArray(),
+                node => node.GetProperty("id").GetString() == "project:Independent");
+            Assert.Contains(graph.RootElement.GetProperty("architectureEdges").EnumerateArray(),
+                edge => edge.GetProperty("source").GetString() == "project:Api" &&
+                        edge.GetProperty("target").GetString() == "project:Independent");
+        }
+        finally
+        {
+            repository.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task GenerateAsync_HtmlSafelyEmbedsReportDataAndFlagsOlderReports()
+    {
+        var repository = Directory.CreateTempSubdirectory("depgraph-html-data-test");
+        try
+        {
+            var reportDirectory = Path.Combine(repository.FullName, ".depgraph", "reports");
+            Directory.CreateDirectory(reportDirectory);
+            File.WriteAllText(
+                Path.Combine(reportDirectory, "analysis.json"),
+                JsonSerializer.Serialize(new
+                {
+                    solution = "</script><img src=x>",
+                    packages = Array.Empty<PackageProfile>()
+                }));
+
+            var path = await new RepositoryReporter().GenerateAsync(repository.FullName, null, "html");
+            var html = await File.ReadAllTextAsync(path);
+            Assert.DoesNotContain("</script><img src=x>", html);
+
+            const string dataStart = "<script type=\"application/json\" id=\"depgraph-data\">";
+            var start = html.IndexOf(dataStart, StringComparison.Ordinal) + dataStart.Length;
+            var end = html.IndexOf("</script>", start, StringComparison.Ordinal);
+            using var graph = JsonDocument.Parse(html[start..end]);
+            Assert.Equal("</script><img src=x>", graph.RootElement.GetProperty("solution").GetString());
+            Assert.False(graph.RootElement.GetProperty("architectureAvailable").GetBoolean());
         }
         finally
         {

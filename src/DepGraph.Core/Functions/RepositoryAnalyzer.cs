@@ -401,6 +401,22 @@ Observations come from restored NuGet assets and Roslyn semantic analysis. Refle
             analyzedAt = DateTimeOffset.UtcNow,
             projectCount = contexts.Count,
             packageCount = packages.Count,
+            projects = contexts.Select(context => context.Project.Name)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase),
+            projectReferences = contexts
+                .SelectMany(context => context.Project.ProjectReferences
+                    .Select(reference =>
+                    {
+                        var target = contexts.FirstOrDefault(candidate =>
+                            candidate.Project.Id == reference.ProjectId);
+                        return target is null
+                            ? null
+                            : new ProjectReference(context.Project.Name, target.Project.Name);
+                    }))
+                .Where(reference => reference is not null)
+                .Distinct()
+                .OrderBy(reference => reference!.SourceProject, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(reference => reference!.TargetProject, StringComparer.OrdinalIgnoreCase),
             packages,
             workspaceWarnings
         };
