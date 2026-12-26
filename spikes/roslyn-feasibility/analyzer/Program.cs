@@ -25,7 +25,8 @@ static async Task<SolutionReport> AnalyzeSolutionAsync(string solutionPath)
 {
     using var workspace = MSBuildWorkspace.Create();
     var workspaceFailures = new List<string>();
-    workspace.WorkspaceFailed += (_, e) => workspaceFailures.Add(e.Diagnostic.Message);
+    workspace.RegisterWorkspaceFailedHandler(
+        e => workspaceFailures.Add(e.Diagnostic.Message));
 
     var solution = await workspace.OpenSolutionAsync(solutionPath);
 

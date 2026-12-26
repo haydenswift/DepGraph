@@ -35,7 +35,8 @@ public sealed class RepositoryAnalyzer
 
         using var workspace = MSBuildWorkspace.Create();
         var workspaceWarnings = new List<string>();
-        workspace.WorkspaceFailed += (_, args) => workspaceWarnings.Add(args.Diagnostic.Message);
+        workspace.RegisterWorkspaceFailedHandler(
+            args => workspaceWarnings.Add(args.Diagnostic.Message));
 
         var solution = await workspace.OpenSolutionAsync(resolvedSolution);
         var projectContexts = new List<ProjectContext>();
@@ -43,18 +44,20 @@ public sealed class RepositoryAnalyzer
         foreach (var project in solution.Projects)
         {
             if (project.FilePath is null)
+            {
                 continue;
+            }
 
             var compilation = await project.GetCompilationAsync();
             if (compilation is null)
+            {
                 continue;
+            }
 
-            var assetsPath = Path.Combine(
-                Path.GetDirectoryName(project.FilePath)!,
-                "obj",
-                "project.assets.json");
+            var assetsPath = Path.Combine(Path.GetDirectoryName(project.FilePath)!, "obj", "project.assets.json");
             var packageIndex = PackageAssetsIndex.Load(assetsPath);
             var projectDirectory = Path.GetDirectoryName(project.FilePath)!;
+            
             var hits = await FindDirectUsageAsync(
                 project,
                 projectDirectory,

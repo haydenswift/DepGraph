@@ -33,4 +33,11 @@ adds evidence for resolved project-to-project call chains, and writes:
 - `.depgraph/knowledge/<package-id>/SKILL.md`
 - `.depgraph/reports/analysis.json`
 
+`report` reads the latest analysis report:
+
+- `depgraph report`
+- `depgraph report --package Newtonsoft.Json`
+- `depgraph report --format json`
+- `depgraph report --package Newtonsoft.Json --format json`
+
 Classic `.sln` files are currently supported. `.slnx` needs conversion or project-based solution discovery in a later phase.

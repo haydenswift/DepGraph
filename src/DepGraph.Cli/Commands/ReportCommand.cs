@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.Text.Json;
 
 namespace DepGraph.Cli.Commands;
 
@@ -22,12 +23,29 @@ internal sealed class ReportCommand : Command
     {
         Options.Add(_packageOption);
         Options.Add(_formatOption);
-        SetAction(Handle);
+        SetAction(HandleAsync);
     }
 
-    private static int Handle(ParseResult parseResult)
+    private async Task<int> HandleAsync(ParseResult parseResult)
     {
-        Console.WriteLine("Reporting engine not implemented yet.");
-        return 0;
+        var rootDirectory = Directory.GetCurrentDirectory();
+        var package = parseResult.GetValue(_packageOption);
+        var format = parseResult.GetValue(_formatOption);
+
+        try
+        {
+            var report = new DepGraph.Core.RepositoryReporter()
+                .GenerateAsync(rootDirectory, package, format);
+            Console.WriteLine(await report);
+            return 0;
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException
+            or FileNotFoundException
+            or JsonException)
+        {
+            Console.Error.WriteLine($"Error: {exception.Message}");
+            return 1;
+        }
     }
 }
