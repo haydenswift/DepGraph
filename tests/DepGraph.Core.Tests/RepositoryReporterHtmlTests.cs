@@ -46,8 +46,13 @@ public sealed class RepositoryReporterHtmlTests
                 }
                 """);
 
-            var result = await new RepositoryReporter()
-                .GenerateAsync(repository.FullName, null, "html");
+            var reporter = new RepositoryReporter();
+            var reportPath = Path.Combine(reportDirectory, "dependency-graph.html");
+            await File.WriteAllTextAsync(reportPath, "existing report");
+            var previewGraph = reporter.GenerateGraphData(repository.FullName);
+            Assert.Equal("existing report", await File.ReadAllTextAsync(reportPath));
+
+            var result = await reporter.GenerateAsync(repository.FullName, null, "html");
 
             Assert.Equal(
                 Path.Combine(reportDirectory, "dependency-graph.html"),
@@ -64,6 +69,7 @@ public sealed class RepositoryReporterHtmlTests
             const string dataStart = "<script type=\"application/json\" id=\"depgraph-data\">";
             var start = html.IndexOf(dataStart, StringComparison.Ordinal) + dataStart.Length;
             var end = html.IndexOf("</script>", start, StringComparison.Ordinal);
+            Assert.Equal(previewGraph, html[start..end]);
             using var graph = JsonDocument.Parse(html[start..end]);
             Assert.Contains(graph.RootElement.GetProperty("nodes").EnumerateArray(),
                 node => node.GetProperty("id").GetString() == "project:Independent");
@@ -93,18 +99,42 @@ public sealed class RepositoryReporterHtmlTests
                     packages = Array.Empty<PackageProfile>()
                 }));
 
-            var path = await new RepositoryReporter().GenerateAsync(repository.FullName, null, "html");
+            var reporter = new RepositoryReporter();
+            var previewGraph = reporter.GenerateGraphData(repository.FullName);
+            Assert.False(File.Exists(Path.Combine(reportDirectory, "dependency-graph.html")));
+            var path = await reporter.GenerateAsync(repository.FullName, null, "html");
             var html = await File.ReadAllTextAsync(path);
             Assert.DoesNotContain("</script><img src=x>", html);
 
             const string dataStart = "<script type=\"application/json\" id=\"depgraph-data\">";
             var start = html.IndexOf(dataStart, StringComparison.Ordinal) + dataStart.Length;
             var end = html.IndexOf("</script>", start, StringComparison.Ordinal);
+            Assert.Equal(previewGraph, html[start..end]);
             using var graph = JsonDocument.Parse(html[start..end]);
             Assert.Equal("</script><img src=x>", graph.RootElement.GetProperty("solution").GetString());
             Assert.False(graph.RootElement.GetProperty("architectureAvailable").GetBoolean());
             Assert.False(graph.RootElement.GetProperty("workspaceWarningsAvailable").GetBoolean());
             Assert.Equal(JsonValueKind.Null, graph.RootElement.GetProperty("analysisHealth").ValueKind);
+        }
+        finally
+        {
+            repository.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void GenerateGraphData_RejectsMissingOrInvalidAnalysis()
+    {
+        var repository = Directory.CreateTempSubdirectory("depgraph-preview-invalid-test");
+        try
+        {
+            var reporter = new RepositoryReporter();
+            Assert.Throws<FileNotFoundException>(() => reporter.GenerateGraphData(repository.FullName));
+            var reportDirectory = Path.Combine(repository.FullName, ".depgraph", "reports");
+            Directory.CreateDirectory(reportDirectory);
+            File.WriteAllText(Path.Combine(reportDirectory, "analysis.json"), """{"schemaVersion":2,"packages":[]}""");
+            Assert.Throws<JsonException>(() => reporter.GenerateGraphData(repository.FullName));
+            Assert.False(File.Exists(Path.Combine(reportDirectory, "dependency-graph.html")));
         }
         finally
         {

@@ -10,22 +10,12 @@
 body {
 	margin: 0;
 }
-header {
-	display: flex;
-	justify-content: space-between;
-	gap: 1rem;
-	padding: 1rem 1.25rem;
-	border-bottom: 1px solid #4b5563;
-}
 h1 {
 	margin: 0;
 	font-size: 1.15rem;
 }
-.meta {
-	color: #9ca3af;
-	font-size: 0.85rem;
-	text-align: right;
-}
+
+
 .toolbar {
 	display: flex;
 	align-items: center;

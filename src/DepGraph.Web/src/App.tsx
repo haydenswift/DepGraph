@@ -5,6 +5,8 @@ import type { Point } from "./layout";
 import { edgePath, layoutGraph } from "./layout";
 import type { GraphNode, GraphReport, GraphView } from "./model";
 import { filterGraph } from "./model";
+import Header from "./components/header/Header";
+import Summary from "./components/summary/Summary";
 
 interface ViewBox {
 	x: number;
@@ -168,20 +170,9 @@ export function App({ report }: { report: GraphReport }) {
 
 	return (
 		<>
-			<header>
-				<h1>Dependency Graph</h1>
-				<div className="meta">
-					<div>{report.solution}</div>
-					<div>{report.analyzedAt}</div>
-				</div>
-			</header>
+			<Header report={report} />
 			{warnings.length > 0 && (
-				<details>
-					<summary>
-						Analysis warnings ({warnings.length}) — results may be incomplete
-					</summary>
-					<pre style={{ whiteSpace: "pre-wrap" }}>{warnings.join("\n")}</pre>
-				</details>
+				<Summary warnings={warnings} />
 			)}
 			<div className="toolbar">
 				<div className="tabs">

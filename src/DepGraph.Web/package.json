@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "scripts": {
     "build": "tsc --noEmit && node build.mjs",
-    "check": "biome check src build.mjs",
+    "check": "biome check src build.mjs dev.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

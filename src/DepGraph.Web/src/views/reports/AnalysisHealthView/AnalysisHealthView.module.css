@@ -4,6 +4,11 @@
 	padding: 1rem 1.25rem 3rem;
 }
 
+.section {
+	/* border-bottom: 1px solid rgba(255, 255, 255, 0.2); */
+	padding-bottom: 2rem;
+}
+
 .health p,
 .health li {
 	line-height: 1.5;
@@ -33,6 +38,10 @@
 	overflow-wrap: anywhere;
 }
 
+.searchBar {
+	margin-bottom: 0.5rem;
+}
+
 .table {
 	overflow-x: auto;
 	margin-top: 0.75rem;
@@ -54,5 +63,5 @@
 .warnings {
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
-	color: red;
+	color: #ccc;
 }

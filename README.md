@@ -90,8 +90,30 @@ analysis timestamp. Restore warning capture is based on warning lines in
 ### Developing the report UI
 
 The CLI embeds the prebuilt files in `src/DepGraph.Web/generated`, so users do
-not need Node.js to generate reports. After editing the web application, rebuild
-and commit those assets alongside the source:
+not need Node.js to generate reports.
+
+For live UI development, first install the web dependencies with `npm ci` in
+`src/DepGraph.Web`, and run `analyze` once in the target repository. Then, from
+the DepGraph root, run:
+
+```bash
+dotnet watch --project src/DepGraph.Cli --no-hot-reload run -- preview --repository "/path/to/analyzed/repository"
+```
+
+Open the printed `127.0.0.1` address. The preview listens only on localhost
+and reads `.depgraph/reports/analysis.json` once at startup; restart it to
+pick up a new analysis. CSS changes update without resetting the current view,
+while JavaScript or TypeScript changes reload the page. Build errors appear in
+the browser. The preview does not rerun analysis or write the standalone report
+or generated assets. Use `--port 0` after `preview` to choose an available port,
+or `--port <number>` to select one (the default is 5173). The CLI finds the
+web source in its checkout even when launched from another directory; use
+`--web-dir` to select a different source directory or if it cannot be found.
+Repository paths are relative to the current directory. Stop the preview with
+Ctrl+C.
+
+After editing the web application, rebuild and commit the production assets
+alongside the source:
 
 ```bash
 cd src/DepGraph.Web

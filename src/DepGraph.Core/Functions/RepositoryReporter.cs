@@ -20,13 +20,7 @@ public sealed class RepositoryReporter
             throw new ArgumentException("Output format must be 'text', 'json', or 'html'.", nameof(format));
 
         var paths = DepGraphPaths.FromRepository(rootDirectory);
-        var reportPath = Path.Combine(paths.ReportsDirectory, "analysis.json");
-        if (!File.Exists(reportPath))
-            throw new FileNotFoundException(
-                "Analysis report not found. Run 'depgraph analyze' first.",
-                reportPath);
-
-        var analysis = AnalysisDocument.Parse(File.ReadAllBytes(reportPath));
+        var analysis = ReadAnalysis(paths);
         var packages = analysis.Packages;
 
         var selected = packages;
@@ -43,11 +37,27 @@ public sealed class RepositoryReporter
         if (normalizedFormat == "html")
         {
             var outputPath = Path.Combine(paths.ReportsDirectory, "dependency-graph.html");
-            File.WriteAllText(outputPath, GenerateHtml(analysis, selected));
+            File.WriteAllText(outputPath, HtmlReportRenderer.Render(GenerateGraphJson(analysis, selected)));
             return Task.FromResult(outputPath);
         }
 
         return Task.FromResult(GenerateText(analysis, selected, packageId));
+    }
+
+    public string GenerateGraphData(string rootDirectory)
+    {
+        var analysis = ReadAnalysis(DepGraphPaths.FromRepository(rootDirectory));
+        return GenerateGraphJson(analysis, analysis.Packages);
+    }
+
+    private static AnalysisDocument ReadAnalysis(DepGraphPaths paths)
+    {
+        var reportPath = Path.Combine(paths.ReportsDirectory, "analysis.json");
+        if (!File.Exists(reportPath))
+            throw new FileNotFoundException(
+                "Analysis report not found. Run 'depgraph analyze' first.",
+                reportPath);
+        return AnalysisDocument.Parse(File.ReadAllBytes(reportPath));
     }
 
     private static string GenerateJson(AnalysisDocument analysis, IReadOnlyList<PackageProfile> packages)
@@ -113,7 +123,7 @@ public sealed class RepositoryReporter
         return builder.ToString().TrimEnd();
     }
 
-    private static string GenerateHtml(
+    private static string GenerateGraphJson(
         AnalysisDocument analysis,
         IReadOnlyList<PackageProfile> packages)
     {
@@ -219,7 +229,7 @@ public sealed class RepositoryReporter
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase })
             .Replace("</", "<\\/", StringComparison.Ordinal);
 
-        return HtmlReportRenderer.Render(graphJson);
+        return graphJson;
     }
 
     private static string FormatProjects(IReadOnlyList<string> projects) =>

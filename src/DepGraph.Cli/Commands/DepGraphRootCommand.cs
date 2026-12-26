@@ -10,5 +10,6 @@ internal sealed class DepGraphRootCommand : RootCommand
         Subcommands.Add(new InitCommand());
         Subcommands.Add(new AnalyzeCommand());
         Subcommands.Add(new ReportCommand());
+        Subcommands.Add(new PreviewCommand());
     }
 }
