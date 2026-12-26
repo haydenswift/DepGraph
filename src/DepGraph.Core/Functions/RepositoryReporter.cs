@@ -47,8 +47,21 @@ public sealed class RepositoryReporter
     public string GenerateGraphData(string rootDirectory)
     {
         var analysis = ReadAnalysis(DepGraphPaths.FromRepository(rootDirectory));
-        return GenerateGraphJson(analysis, analysis.Packages);
+        return GenerateGraphData(analysis);
     }
+
+    public string GenerateGraphData(AnalysisDocument analysis, string? packageId = null)
+    {
+        analysis.Validate();
+        var selected = string.IsNullOrWhiteSpace(packageId)
+            ? analysis.Packages
+            : analysis.Packages.Where(package =>
+                package.PackageId.Equals(packageId, StringComparison.OrdinalIgnoreCase)).ToArray();
+        return GenerateGraphJson(analysis, selected, packageId);
+    }
+
+    public string GenerateHtml(AnalysisDocument analysis) =>
+        HtmlReportRenderer.Render(GenerateGraphData(analysis));
 
     private static AnalysisDocument ReadAnalysis(DepGraphPaths paths)
     {

@@ -13,16 +13,19 @@ Unless marked otherwise, items below are proposed.
 
 ## Current starting point
 
-- The CLI provides `init`, `analyze`, and `report` commands.
+- The CLI provides `init`, `analyze`, `report`, `preview`, and `serve`
+  commands.
 - Analysis restores a solution, discovers NuGet packages, collects Roslyn
   source evidence, and writes repository-local package profiles, `SKILL.md`
   files, and an analysis report.
 - The standalone HTML report has architecture and dependency views, search,
-  filtering, package drilldown, zoom, and draggable nodes. Its UI source is a
-  TypeScript/React app embedded in the CLI.
-- Analysis Health shows outcomes for projects loaded by MSBuild, restore and
-  workspace warnings, package-assets availability, and known limitations.
-  Projects that never load into the workspace may be absent from these counts.
+  filtering, package drilldown, zoom, and draggable nodes. The Health Check and
+  Why this package? views report analysis completeness and dependency paths.
+  Its UI source is a TypeScript/React app embedded in the CLI.
+- Health Check (Analysis Health) shows outcomes for projects loaded by MSBuild,
+  restore and workspace warnings, package-assets availability, and known
+  limitations. Projects that never load into the workspace may be absent from
+  these counts.
 - Project-to-project references and project-to-package direct/transitive
   associations are recorded. The package-path report also records resolved
   dependency relationships from project assets per target framework/runtime.
@@ -30,6 +33,16 @@ Unless marked otherwise, items below are proposed.
   does not implement incremental analysis.
 - Classic `.sln` and XML `.slnx` solutions are supported for discovery and
   analysis. Select a solution explicitly when a repository contains multiple.
+- Generated package `SKILL.md` files include cleaned, solution-wide
+  `dotnet nuget why` output. Analysis reports progress while it runs.
+- The development preview reuses an existing analysis and supports live
+  frontend updates without rerunning analysis or rewriting the report.
+- An optional local service provides read-only AI upgrade suggestions. It
+  previews the exact request and requires approval before sending it to a
+  separately configured local model server. It uses a startup analysis
+  snapshot, does not modify files or run tests, and reports omitted evidence.
+  The standalone HTML remains offline. Integration has been exercised with a
+  mock model, not a real local model.
 - Analysis and UI behavior have not been validated at the scale of the intended
   monolith. Coverage or a successful analysis does not prove correctness.
 
@@ -85,6 +98,8 @@ Unless marked otherwise, items below are proposed.
 
 - [x] Capture actual package-to-package dependency edges from restored assets.
       Explain **why a package is present** with one or more dependency paths.
+- [x] Add a Why this package? dashboard view with project/framework paths and
+      warnings about incomplete analysis.
 - [ ] Show direct and transitive dependencies by project, framework, and resolved
       version, including multiple versions and version inconsistencies.
 - [ ] Show source locations, symbols, and confidence for observed usage.
@@ -93,6 +108,10 @@ Unless marked otherwise, items below are proposed.
 
 **Evidence, exploration, and output**
 
+- [x] Add a Health Check view for recorded project outcomes, assets
+      availability, restore and workspace warnings, and analysis limitations.
+- [x] Add a live UI development preview based on a saved analysis, without
+      regenerating the standalone report.
 - [ ] Show analysis timestamp, solution, schema version, skipped/failed work,
       data sources, limitations, and the evidence behind each finding.
 - [ ] Provide navigable tables as well as graphs, plus search, filters, focused
@@ -118,6 +137,8 @@ Unless marked otherwise, items below are proposed.
 
 ### 4. Vulnerabilities and actionable context
 
+- [x] Include cleaned `dotnet nuget why` output for each package in its
+      generated `SKILL.md`, preserving dependency trees and project details.
 - [ ] Integrate vulnerability scanning with explicit, configurable advisory
       sources, offline behavior, provenance, freshness, and error reporting.
 - [ ] Match advisories to resolved package versions and show affected projects,
@@ -163,6 +184,13 @@ Unless marked otherwise, items below are proposed.
 
 ### 7. AI-assisted investigation
 
+- [x] Provide a read-only upgrade-plan view backed by an optional local service
+      and an OpenAI-compatible local model server. Show the exact context and
+      request for review and require approval before making a model request.
+- [x] Display AI suggestions, evidence links, and unknowns separately from
+      verified analysis. Validate response shape and cited evidence IDs.
+- [ ] Test the local-model integration with real compatible model servers and
+      document model compatibility, setup, and resource requirements.
 - [ ] Explore an in-browser chat for discussing possible package-upgrade
       implications, grounded in report evidence and linked source locations.
 - [ ] Make provider choice, credentials, data boundaries, and transmission

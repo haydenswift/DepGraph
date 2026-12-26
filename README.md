@@ -137,6 +137,41 @@ npm test
 Node.js 22.12–22.x, 24.x, or 26+ is required for web development. Run
 `dotnet build` after rebuilding the assets to embed the updated UI.
 
+### Local AI upgrade planning
+
+For read-only upgrade suggestions, start a trusted local OpenAI-compatible
+model server and make a model available there. From the DepGraph root, run:
+
+```bash
+dotnet run --project src/DepGraph.Cli -- serve \
+  --repository "/path/to/analyzed/repository" --model "your-local-model"
+```
+
+Open the printed address and select **AI upgrade plan**. Choose a package and
+target version, review the complete request, then explicitly approve sending
+it to the local model. The default endpoint is
+`http://127.0.0.1:11434/v1/chat/completions`; use `--model-endpoint` to select
+another HTTP endpoint on `127.0.0.1`, and `--port 0` for an available dashboard
+port. The service accepts only loopback model endpoints and does not use a
+proxy or follow redirects. Model servers are trusted local programs and may
+have their own network and logging behavior.
+
+The context can include package names, project paths, source locations, symbols,
+dependency graphs and warnings. No source files are read for the request, but
+analysis warnings and symbols can contain sensitive text.
+Only the shown request is sent, after approval. Evidence can be truncated and
+the preview identifies omissions. Plans are unverified suggestions: no
+target-version metadata is fetched, and no files, restores, builds or tests are
+changed or run. The model must support OpenAI-compatible chat completions and
+JSON-object responses. The service reads analysis once on startup; restart it
+after a new analysis. The standalone HTML report remains offline and cannot
+generate a plan without the local service.
+
+The dashboard binds to `127.0.0.1` and uses origin and per-run token checks
+against browser cross-origin requests. Other programs or users with local
+access may still be able to access the service; use it only on a trusted host.
+Avoid putting secrets in analysis data. Stop it with Ctrl+C.
+
 Both `.sln` and `.slnx` solutions are supported. If the repository contains
 multiple solutions, select one with `depgraph analyze --solution path/to/solution.slnx`
 or configure it with `depgraph init --solution path/to/solution.slnx`.

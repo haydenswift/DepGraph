@@ -1,6 +1,7 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnalysisHealthView } from "./views/reports/AnalysisHealthView/AnalysisHealthView";
+import { UpgradePlanView } from "./views/reports/UpgradePlanView/UpgradePlanView";
 import { WhyPackageView } from "./views/reports/WhyPackageView/WhyPackageView";
 import type { Point } from "./layout";
 import { edgePath, layoutGraph } from "./layout";
@@ -25,9 +26,9 @@ interface Drag {
 
 export function App({ report }: { report: GraphReport }) {
 	const [activeView, setActiveView] = useState<GraphView>("architecture");
-	const [activeReport, setActiveReport] = useState<"health" | "why" | null>(
-		null,
-	);
+	const [activeReport, setActiveReport] = useState<
+		"health" | "why" | "upgrade" | null
+	>(null);
 	const [query, setQuery] = useState("");
 	const [direct, setDirect] = useState(true);
 	const [transitive, setTransitive] = useState(true);
@@ -202,7 +203,7 @@ export function App({ report }: { report: GraphReport }) {
 						className={activeReport === "health" ? "active" : ""}
 						onClick={() => setActiveReport("health")}
 					>
-						Analysis Health
+						Health Check
 					</button>
 					<button
 						type="button"
@@ -210,6 +211,13 @@ export function App({ report }: { report: GraphReport }) {
 						onClick={() => setActiveReport("why")}
 					>
 						Why this package?
+					</button>
+					<button
+						type="button"
+						className={activeReport === "upgrade" ? "active" : ""}
+						onClick={() => setActiveReport("upgrade")}
+					>
+						AI upgrade plan
 					</button>
 				</div>
 				{!activeReport && (
@@ -271,6 +279,7 @@ export function App({ report }: { report: GraphReport }) {
 			</div>
 			{activeReport === "health" && <AnalysisHealthView report={report} />}
 			{activeReport === "why" && <WhyPackageView report={report} />}
+			{activeReport === "upgrade" && <UpgradePlanView report={report} />}
 			{!activeReport &&
 				activeView === "architecture" &&
 				!report.architectureAvailable && (

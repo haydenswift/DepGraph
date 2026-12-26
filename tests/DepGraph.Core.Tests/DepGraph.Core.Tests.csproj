@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DepGraph.Core\DepGraph.Core.csproj" />
+    <ProjectReference Include="..\..\src\DepGraph.Cli\DepGraph.Cli.csproj" />
   </ItemGroup>
 
 </Project>
