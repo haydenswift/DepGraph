@@ -14,7 +14,7 @@ internal sealed class ReportCommand : Command
     private readonly Option<string> _formatOption =
         new("--format")
         {
-            Description = "Output format: text or json.",
+            Description = "Output format: text, json, or html.",
             DefaultValueFactory = _ => "text"
         };
 
@@ -30,7 +30,7 @@ internal sealed class ReportCommand : Command
     {
         var rootDirectory = Directory.GetCurrentDirectory();
         var package = parseResult.GetValue(_packageOption);
-        var format = parseResult.GetValue(_formatOption);
+        var format = parseResult.GetValue(_formatOption) ?? "text";
 
         try
         {

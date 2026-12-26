@@ -39,5 +39,6 @@ adds evidence for resolved project-to-project call chains, and writes:
 - `depgraph report --package Newtonsoft.Json`
 - `depgraph report --format json`
 - `depgraph report --package Newtonsoft.Json --format json`
+- `depgraph report --format html`
 
 Classic `.sln` files are currently supported. `.slnx` needs conversion or project-based solution discovery in a later phase.
