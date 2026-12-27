@@ -2,16 +2,17 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DepGraph.AI.Upgrade;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Logging;
 
-namespace DepGraph.Cli.Upgrade;
+namespace DepGraph.Api.Upgrade;
 
 internal static class UpgradeEndpoints
 {
-    public static void MapUpgradeEndpoints(this WebApplication app, string html, string token)
+    public static void MapUpgradeEndpoints(this WebApplication app, DashboardState dashboard, string token)
     {
         app.Use(async (context, next) =>
         {
@@ -33,9 +34,11 @@ internal static class UpgradeEndpoints
             if (context.Request.Path.StartsWithSegments("/api"))
             {
                 var origin = $"http://{expectedHost}";
+                var suppliedOrigin = context.Request.Headers.Origin.ToString();
                 var supplied = Encoding.UTF8.GetBytes(context.Request.Headers["X-DepGraph-Token"].ToString());
                 var expected = Encoding.UTF8.GetBytes(token);
-                if (!string.Equals(context.Request.Headers.Origin.ToString(), origin, StringComparison.Ordinal) ||
+                if (!(string.Equals(suppliedOrigin, origin, StringComparison.Ordinal) ||
+                    (HttpMethods.IsGet(context.Request.Method) && suppliedOrigin.Length == 0)) ||
                     !CryptographicOperations.FixedTimeEquals(supplied, expected))
                 {
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -45,36 +48,44 @@ internal static class UpgradeEndpoints
             await next();
         });
 
-        app.MapGet("/", () => TypedResults.Content(html, "text/html; charset=utf-8"))
+        app.MapGet("/", () => TypedResults.Content(dashboard.GenerateHtml(token), "text/html; charset=utf-8"))
             .WithName("GetDashboard")
             .WithSummary("Open the local dashboard");
 
         app.MapPost("/api/upgrade-context", Results<Ok<UpgradeContextResponse>, ProblemHttpResult> (
-            CreateUpgradeContextRequest request, IUpgradePlanService service, CancellationToken cancellationToken) =>
+            CreateUpgradeContextRequest request, CancellationToken cancellationToken) =>
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                return TypedResults.Ok(service.CreateContext(request));
+                return TypedResults.Ok(dashboard.GetUpgradeService().CreateContext(request));
             }
             catch (ArgumentException exception)
             {
                 return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: exception.Message);
+            }
+            catch (InvalidOperationException exception)
+            {
+                return TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, detail: exception.Message);
             }
         }).WithName("CreateUpgradeContext")
             .WithSummary("Preview the exact local model request");
 
         app.MapPost("/api/upgrade-plan", async Task<Results<Ok<UpgradePlanResponse>, ProblemHttpResult>> (
-            CreateUpgradePlanRequest request, IUpgradePlanService service, ILoggerFactory loggerFactory,
+            CreateUpgradePlanRequest request, ILoggerFactory loggerFactory,
             CancellationToken cancellationToken) =>
         {
             try
             {
-                return TypedResults.Ok(await service.CreatePlanAsync(request, cancellationToken));
+                return TypedResults.Ok(await dashboard.GetUpgradeService().CreatePlanAsync(request, cancellationToken));
             }
             catch (ArgumentException exception)
             {
                 return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: exception.Message);
+            }
+            catch (InvalidOperationException exception)
+            {
+                return TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, detail: exception.Message);
             }
             catch (Exception exception) when (exception is HttpRequestException or JsonException or InvalidDataException)
             {

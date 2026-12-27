@@ -1,7 +1,8 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using DepGraph.Cli.Upgrade;
+using DepGraph.AI;
+using DepGraph.AI.Upgrade;
 
 namespace DepGraph.Core.Tests;
 
@@ -14,7 +15,8 @@ public sealed class UpgradePlanServiceTests
             {"summary":"Review the upgrade","findings":[{"text":"Inspect usage","evidenceIds":["E1"]}],
              "steps":[{"text":"Run tests","evidenceIds":[]}],"unknowns":["Target API changes are unknown"]}
             """);
-        using var service = CreateService(handler);
+        using var client = new HttpClient(handler);
+        var service = CreateService(client);
         var preview = service.CreateContext(new("child", "2.0.0"));
 
         Assert.Equal(0, handler.RequestCount);
@@ -31,6 +33,7 @@ public sealed class UpgradePlanServiceTests
         var plan = await service.CreatePlanAsync(new(preview.PreviewId), CancellationToken.None);
 
         Assert.Equal(preview.RequestJson, handler.RequestBody);
+        Assert.Equal(preview.Endpoint, handler.RequestUri);
         Assert.Equal("E1", Assert.Single(Assert.Single(plan.Findings).EvidenceIds));
         Assert.Single(plan.Unknowns);
     }
@@ -42,7 +45,8 @@ public sealed class UpgradePlanServiceTests
             {"summary":"Review","findings":[{"text":"Claim","evidenceIds":["invented"]}],
              "steps":[],"unknowns":["Unknown"]}
             """);
-        using var service = CreateService(handler);
+        using var client = new HttpClient(handler);
+        var service = CreateService(client);
         var old = service.CreateContext(new("Child", "2.0"));
         var current = service.CreateContext(new("Child", "3.0"));
         await Assert.ThrowsAsync<ArgumentException>(() =>
@@ -56,7 +60,8 @@ public sealed class UpgradePlanServiceTests
     public async Task CreatePlan_RejectsMissingUnknowns()
     {
         var handler = new ModelHandler("""{"summary":"Safe","findings":[],"steps":[],"unknowns":[]}""");
-        using var service = CreateService(handler);
+        using var client = new HttpClient(handler);
+        var service = CreateService(client);
         var preview = service.CreateContext(new("Child", "2.0"));
         await Assert.ThrowsAsync<InvalidDataException>(() =>
             service.CreatePlanAsync(new(preview.PreviewId), CancellationToken.None));
@@ -66,7 +71,8 @@ public sealed class UpgradePlanServiceTests
     public async Task CreatePlan_RejectsMalformedModelResponse()
     {
         var handler = new ModelHandler("not JSON");
-        using var service = CreateService(handler);
+        using var client = new HttpClient(handler);
+        var service = CreateService(client);
         var preview = service.CreateContext(new("Child", "2.0"));
         await Assert.ThrowsAsync<JsonException>(() =>
             service.CreatePlanAsync(new(preview.PreviewId), CancellationToken.None));
@@ -82,8 +88,9 @@ public sealed class UpgradePlanServiceTests
         {
             Packages = [new PackageProfile("Child", "1.0", ["App"], [], hits)]
         };
-        using var service = new UpgradePlanService(analysis, "test",
-            new Uri("http://127.0.0.1:11434/v1/chat/completions"), new HttpClient(new ModelHandler("{}")));
+        using var client = new HttpClient(new ModelHandler("{}"));
+        var service = new UpgradePlanService(analysis, new OllamaProvider(
+            new Uri("http://127.0.0.1:11434/v1/chat/completions"), "test", client));
         var preview = service.CreateContext(new("Child", "2"));
         using var context = JsonDocument.Parse(preview.ContextJson);
         Assert.Equal(200, preview.Evidence.Count);
@@ -91,7 +98,50 @@ public sealed class UpgradePlanServiceTests
         Assert.False(context.RootElement.GetProperty("dependencyGraphsAvailable").GetBoolean());
     }
 
-    private static UpgradePlanService CreateService(ModelHandler handler)
+    [Fact]
+    public async Task CreatePlan_UsesProviderPreparedRequestOnlyAfterApproval()
+    {
+        var provider = new FakeProvider();
+        var analysis = new AnalysisDocument
+        {
+            Packages = [new PackageProfile("Child", "1.0", [], ["App"], [])]
+        };
+        var service = new UpgradePlanService(analysis, provider);
+        var preview = service.CreateContext(new("Child", "2.0"));
+
+        Assert.Equal(0, provider.Calls);
+        Assert.Equal(provider.Request.Endpoint, preview.Endpoint);
+        Assert.Equal(provider.Request.Model, preview.Model);
+        Assert.Equal(provider.Request.Body, preview.RequestJson);
+        await service.CreatePlanAsync(new(preview.PreviewId), CancellationToken.None);
+        Assert.Equal(1, provider.Calls);
+        Assert.Same(provider.Request, provider.SentRequest);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/v1/chat/completions")]
+    [InlineData("http://192.168.1.1:11434/v1/chat/completions")]
+    [InlineData("http://127.0.0.1:11434/v1/chat/completions?key=secret")]
+    public void OllamaProvider_RejectsNonLocalOrSensitiveEndpoints(string endpoint)
+    {
+        using var client = new HttpClient(new ModelHandler("{}"));
+        Assert.Throws<ArgumentException>(() => new OllamaProvider(new Uri(endpoint), "test", client));
+    }
+
+    [Fact]
+    public async Task OllamaProvider_RejectsChangedDestinationWithoutSending()
+    {
+        var handler = new ModelHandler("{}");
+        using var client = new HttpClient(handler);
+        var provider = new OllamaProvider(new Uri("http://127.0.0.1:11434/v1/chat/completions"), "test", client);
+        var request = provider.PrepareRequest("instructions", "context");
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            provider.GenerateAsync(request with { Endpoint = "http://127.0.0.1:1234/" }, CancellationToken.None));
+        Assert.Equal(0, handler.RequestCount);
+    }
+
+    private static UpgradePlanService CreateService(HttpClient client)
     {
         var analysis = new AnalysisDocument
         {
@@ -108,18 +158,36 @@ public sealed class UpgradePlanServiceTests
                     ["Parent/1"], [new("Parent/1", "Child/1")], [])
             ]
         };
-        return new UpgradePlanService(analysis, "test-model",
-            new Uri("http://127.0.0.1:11434/v1/chat/completions"), new HttpClient(handler));
+        return new UpgradePlanService(analysis, new OllamaProvider(
+            new Uri("http://127.0.0.1:11434/v1/chat/completions"), "test-model", client));
+    }
+
+    private sealed class FakeProvider : IAiProvider
+    {
+        public AiRequest Request { get; } = new("test-endpoint", "test-model", """{"request":"reviewed"}""");
+        public AiRequest? SentRequest { get; private set; }
+        public int Calls { get; private set; }
+
+        public AiRequest PrepareRequest(string instructions, string context) => Request;
+
+        public Task<string> GenerateAsync(AiRequest request, CancellationToken cancellationToken)
+        {
+            Calls++;
+            SentRequest = request;
+            return Task.FromResult("""{"summary":"Review","findings":[],"steps":[],"unknowns":["Unknown"]}""");
+        }
     }
 
     private sealed class ModelHandler(string plan) : HttpMessageHandler
     {
         public int RequestCount { get; private set; }
         public string? RequestBody { get; private set; }
+        public string? RequestUri { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             RequestCount++;
+            RequestUri = request.RequestUri?.ToString();
             RequestBody = await request.Content!.ReadAsStringAsync(cancellationToken);
             var envelope = JsonSerializer.Serialize(new { choices = new[] { new { message = new { content = plan } } } });
             return new HttpResponseMessage(HttpStatusCode.OK)

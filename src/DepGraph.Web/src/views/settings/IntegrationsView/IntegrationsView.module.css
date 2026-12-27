@@ -1,0 +1,38 @@
+.integrations {
+	padding: 1rem 1.5rem;
+	max-width: 60rem;
+}
+
+.integrations p {
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+.fields {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 0.75rem;
+	align-items: center;
+	max-width: 50rem;
+	margin: 1rem 0;
+}
+
+.fields input {
+	width: 100%;
+	padding: 0.42rem 0.65rem;
+	border: 1px solid #4b5563;
+	border-radius: 7px;
+	background: #1f2937;
+	color: #f9fafb;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.error {
+	padding: 0.75rem;
+	background: #7f1d1d;
+}

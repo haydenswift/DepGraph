@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getOllama, type OllamaIntegration } from "../../../integrations";
 import type { GraphReport } from "../../../model";
 import styles from "./UpgradePlanView.module.css";
 
@@ -107,9 +108,28 @@ export function UpgradePlanView({ report }: { report: GraphReport }) {
 	const [plan, setPlan] = useState<Plan | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
+	const [integration, setIntegration] = useState<OllamaIntegration | null>(
+		null,
+	);
+	const [integrationError, setIntegrationError] = useState("");
 	const token = document
 		.querySelector('meta[name="depgraph-token"]')
 		?.getAttribute("content");
+	useEffect(() => {
+		if (!token) return;
+		const controller = new AbortController();
+		getOllama(token, controller.signal)
+			.then(setIntegration)
+			.catch((cause: unknown) => {
+				if (!controller.signal.aborted)
+					setIntegrationError(
+						cause instanceof Error
+							? cause.message
+							: "Could not load integration.",
+					);
+			});
+		return () => controller.abort();
+	}, [token]);
 
 	function reset() {
 		setPreview(null);
@@ -177,8 +197,18 @@ export function UpgradePlanView({ report }: { report: GraphReport }) {
 					AI planning requires the local dashboard service. Start it with
 					<code> depgraph serve </code> and open its printed address.
 				</p>
+			) : integrationError ? (
+				<p role="alert">{integrationError}</p>
+			) : !integration ? (
+				<p>Loading AI configuration…</p>
+			) : !integration.active ? (
+				<p>AI planning is disabled. Configure Ollama in Integrations.</p>
 			) : (
 				<>
+					<p>
+						Active model: <code>{integration.active.model}</code> at{" "}
+						<code>{integration.active.endpoint}</code>.
+					</p>
 					<div className={styles.controls}>
 						<label htmlFor="upgrade-package">Package</label>
 						<select

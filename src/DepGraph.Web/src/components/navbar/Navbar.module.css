@@ -1,0 +1,12 @@
+.navbar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+	padding: 0.55rem 1.25rem;
+	border-bottom: 1px solid #4b5563;
+}
+
+.active {
+	background: #38bdf8;
+	color: #111827;
+}

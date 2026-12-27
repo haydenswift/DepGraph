@@ -7,7 +7,9 @@ See [ROADMAP.md](ROADMAP.md) for planned capabilities and open decisions.
 The initial implementation separates the command-line experience from the reusable analysis engine:
 
 - `src/DepGraph.Cli` — command-line entry point and System.CommandLine definitions.
+- `src/DepGraph.Api` — local dashboard hosting, HTTP endpoints, and access checks.
 - `src/DepGraph.Core` — repository analysis, dependency graph, and knowledge-base logic.
+- `src/DepGraph.AI` — AI provider integration and evidence-based upgrade planning.
 - `src/DepGraph.Web` — TypeScript/React source for the offline HTML report.
 - `tests/DepGraph.Core.Tests` — unit tests for core behavior.
 - `spikes/roslyn-feasibility` — exploratory Roslyn and project-reference propagation prototypes.
@@ -19,15 +21,28 @@ dotnet build DepGraph.sln
 dotnet run --project src/DepGraph.Cli -- --help
 ```
 
-## Initial commands
+## Repository workflow
 
 ```bash
 depgraph init [--solution <path>]
-depgraph analyze [--solution <path>]
-depgraph report [--package <package-id>] [--format <text|json|html>]
+depgraph serve
 ```
 
 `init` creates the repository-local `.depgraph` configuration and knowledge directories.
+`serve` opens the local dashboard on **Analyse**, even before an analysis exists.
+Select **Run analysis** to restore and analyze the configured solution,
+update package knowledge and regenerate the offline HTML report. Progress and
+errors are shown in the dashboard; expand **Analysis output** to view progress.
+The dashboard refreshes when analysis completes. One analysis can run at a time
+per dashboard service. Keep the service running until analysis finishes. Only
+analyze trusted repositories:
+restore and project loading can execute build logic. Use `--no-open` to print
+the address without opening a browser, or `--repository <path>` to serve
+another initialized repository. AI configuration is optional and is only needed
+for AI planning.
+
+The existing `depgraph analyze` and `depgraph report` commands remain available
+for scripts and standalone use.
 
 `analyze` restores the resolved solution, discovers NuGet packages, extracts Roslyn source usage,
 adds evidence for resolved project-to-project call chains, and writes:
@@ -78,7 +93,7 @@ Project-name collisions, framework-specific resolutions, and package-to-package
 dependency chains are not yet fully represented in the existing graph and
 package summaries.
 
-The HTML report's **Analysis Health** tab shows project outcomes, whether each
+The **Analyse** view's Analysis Health Check shows project outcomes, whether each
 analyzed project's package-assets file was found, restore warnings, workspace
 warnings, and known limitations. Project counts cover only projects loaded by
 the MSBuild workspace; projects that failed to load may be absent. A present
@@ -139,33 +154,64 @@ Node.js 22.12–22.x, 24.x, or 26+ is required for web development. Run
 
 ### Local AI upgrade planning
 
-For read-only upgrade suggestions, start a trusted local OpenAI-compatible
-model server and make a model available there. From the DepGraph root, run:
+For read-only upgrade suggestions, install [Ollama](https://ollama.com/) and
+start its local server. Download a model, for example:
+
+```bash
+ollama pull qwen2.5-coder:7b
+```
+
+Start the dashboard in an initialized repository and open **Integrations**.
+Enter the model name and Ollama server URL (for example
+`http://127.0.0.1:11434`), then select **Test connection** and **Save and
+enable**. The test only reads Ollama's model inventory: it checks reachability
+and whether the model is installed, but does not run inference or send analysis
+data. The settings take effect immediately without restarting the dashboard.
+Select **Disable saved integration** to turn it off.
+
+Non-secret settings are stored in `.depgraph/integrations.db` in the analyzed
+repository and survive analysis runs and restarts. Add this file and its SQLite
+journal files to the target repository's ignore rules if they should not be
+committed. Do not enter credentials or API keys in the endpoint or model name;
+credential storage is not yet supported.
+
+Alternatively, start the dashboard from the DepGraph root with a temporary
+command-line configuration:
 
 ```bash
 dotnet run --project src/DepGraph.Cli -- serve \
-  --repository "/path/to/analyzed/repository" --model "your-local-model"
+  --repository "/path/to/analyzed/repository" --ai-provider ollama --model "qwen2.5-coder:7b"
 ```
 
-Open the printed address and select **AI upgrade plan**. Choose a package and
-target version, review the complete request, then explicitly approve sending
-it to the local model. The default endpoint is
+When `--model` is supplied, its command-line configuration (including
+`--model-endpoint`) overrides saved settings for that run. Changes made in
+Integrations are saved but do not replace the command-line configuration until
+the service is restarted without `--model`. If only `--model-endpoint` is
+supplied, it overrides the saved endpoint for that run while the saved model
+and enabled state remain editable. An endpoint alone does not enable AI.
+
+Select **AI upgrade plan**. Choose a package and target version, review the
+complete request, then explicitly approve sending it to the local model.
+`ollama` is the default and currently the only available AI provider. The default endpoint is
 `http://127.0.0.1:11434/v1/chat/completions`; use `--model-endpoint` to select
-another HTTP endpoint on `127.0.0.1`, and `--port 0` for an available dashboard
-port. The service accepts only loopback model endpoints and does not use a
-proxy or follow redirects. Model servers are trusted local programs and may
-have their own network and logging behavior.
+another OpenAI-compatible HTTP endpoint on `127.0.0.1`, and `--port 0` for an
+available dashboard port. DepGraph does not install Ollama, download a model,
+or start the model server. The provider accepts only loopback model endpoints
+and does not use a proxy or follow redirects. Model servers are trusted local
+programs and may have their own network and logging behavior.
 
 The context can include package names, project paths, source locations, symbols,
 dependency graphs and warnings. No source files are read for the request, but
-analysis warnings and symbols can contain sensitive text.
+analysis warnings and symbols can contain sensitive text. Changing or disabling
+the active integration invalidates previously reviewed requests; already
+approved requests in progress may still finish.
 Only the shown request is sent, after approval. Evidence can be truncated and
 the preview identifies omissions. Plans are unverified suggestions: no
 target-version metadata is fetched, and no files, restores, builds or tests are
 changed or run. The model must support OpenAI-compatible chat completions and
-JSON-object responses. The service reads analysis once on startup; restart it
-after a new analysis. The standalone HTML report remains offline and cannot
-generate a plan without the local service.
+JSON-object responses. Analysis started in the dashboard refreshes the service when it completes.
+Restart the service after an analysis run externally via the CLI. The standalone
+HTML report remains offline and cannot generate a plan without the local service.
 
 The dashboard binds to `127.0.0.1` and uses origin and per-run token checks
 against browser cross-origin requests. Other programs or users with local

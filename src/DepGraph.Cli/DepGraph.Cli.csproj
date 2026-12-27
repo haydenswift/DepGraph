@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DepGraph.Core\DepGraph.Core.csproj" />
+    <ProjectReference Include="..\DepGraph.Api\DepGraph.Api.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -9,9 +10,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
-    <PackageReference Include="Microsoft.OpenApi" Version="2.7.5" />
     <PackageReference Include="System.CommandLine" Version="3.0.1" />
   </ItemGroup>
 

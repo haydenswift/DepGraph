@@ -1,14 +1,15 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnalysisHealthView } from "./views/reports/AnalysisHealthView/AnalysisHealthView";
-import { UpgradePlanView } from "./views/reports/UpgradePlanView/UpgradePlanView";
-import { WhyPackageView } from "./views/reports/WhyPackageView/WhyPackageView";
+import Header from "./components/header/Header";
+import Navbar, { type NavbarReport } from "./components/navbar/Navbar";
 import type { Point } from "./layout";
 import { edgePath, layoutGraph } from "./layout";
 import type { GraphNode, GraphReport, GraphView } from "./model";
 import { filterGraph } from "./model";
-import Header from "./components/header/Header";
-import Summary from "./components/summary/Summary";
+import { AnalysisHealthView } from "./views/reports/AnalysisHealthView/AnalysisHealthView";
+import { UpgradePlanView } from "./views/reports/UpgradePlanView/UpgradePlanView";
+import { WhyPackageView } from "./views/reports/WhyPackageView/WhyPackageView";
+import { IntegrationsView } from "./views/settings/IntegrationsView/IntegrationsView";
 
 interface ViewBox {
 	x: number;
@@ -26,9 +27,9 @@ interface Drag {
 
 export function App({ report }: { report: GraphReport }) {
 	const [activeView, setActiveView] = useState<GraphView>("architecture");
-	const [activeReport, setActiveReport] = useState<
-		"health" | "why" | "upgrade" | null
-	>(null);
+	const [activeReport, setActiveReport] = useState<NavbarReport | null>(
+		"analyse",
+	);
 	const [query, setQuery] = useState("");
 	const [direct, setDirect] = useState(true);
 	const [transitive, setTransitive] = useState(true);
@@ -53,10 +54,7 @@ export function App({ report }: { report: GraphReport }) {
 	};
 	const location = (id: string) => positions[id] ?? layout.positions[id];
 	const selectedNode = visible.nodes.find((node) => node.id === selected);
-	const warnings = [
-		...(report.analysisHealth?.restoreWarnings ?? []),
-		...report.workspaceWarnings,
-	];
+	
 
 	function reset() {
 		setSelected(null);
@@ -175,117 +173,76 @@ export function App({ report }: { report: GraphReport }) {
 	return (
 		<>
 			<Header report={report} />
-			{warnings.length > 0 && (
-				<Summary warnings={warnings} />
-			)}
-			<div className="toolbar">
-				<div className="tabs">
-					<button
-						type="button"
-						className={
-							!activeReport && activeView === "architecture" ? "active" : ""
-						}
-						onClick={() => changeView("architecture")}
-					>
-						Architecture
-					</button>
-					<button
-						type="button"
-						className={
-							!activeReport && activeView === "dependency" ? "active" : ""
-						}
-						onClick={() => changeView("dependency")}
-					>
-						Dependencies
-					</button>
-					<button
-						type="button"
-						className={activeReport === "health" ? "active" : ""}
-						onClick={() => setActiveReport("health")}
-					>
-						Health Check
-					</button>
-					<button
-						type="button"
-						className={activeReport === "why" ? "active" : ""}
-						onClick={() => setActiveReport("why")}
-					>
-						Why this package?
-					</button>
-					<button
-						type="button"
-						className={activeReport === "upgrade" ? "active" : ""}
-						onClick={() => setActiveReport("upgrade")}
-					>
-						AI upgrade plan
-					</button>
-				</div>
-				{!activeReport && (
-					<>
+			<Navbar
+				activeView={activeView}
+				activeReport={activeReport}
+				onGraphChange={changeView}
+				onReportChange={setActiveReport}
+			/>
+			<div hidden={activeReport !== "analyse"}>
+				<AnalysisHealthView report={report} />
+			</div>
+			{!activeReport && (
+				<div className="toolbar">
+					<input
+						type="search"
+						aria-label="Search graph"
+						placeholder="Search projects or packages..."
+						value={query}
+						onChange={(event) => {
+							setQuery(event.target.value);
+							reset();
+						}}
+					/>
+					<label>
 						<input
-							type="search"
-							aria-label="Search graph"
-							placeholder="Search projects or packages..."
-							value={query}
+							type="checkbox"
+							checked={direct}
 							onChange={(event) => {
-								setQuery(event.target.value);
+								setDirect(event.target.checked);
 								reset();
 							}}
-						/>
-						<label>
-							<input
-								type="checkbox"
-								checked={direct}
-								onChange={(event) => {
-									setDirect(event.target.checked);
-									reset();
-								}}
-							/>{" "}
-							Direct
-						</label>
-						<label>
-							<input
-								type="checkbox"
-								checked={transitive}
-								onChange={(event) => {
-									setTransitive(event.target.checked);
-									reset();
-								}}
-							/>{" "}
-							Transitive
-						</label>
-						<button
-							type="button"
-							aria-label="Zoom out"
-							onClick={() => zoom(1.25)}
-						>
-							−
-						</button>
-						<button
-							type="button"
-							aria-label="Zoom in"
-							onClick={() => zoom(0.8)}
-						>
-							+
-						</button>
-						<button type="button" onClick={() => setViewBox(null)}>
-							Fit
-						</button>
-						<span className="stats">
-							{visible.nodes.length} nodes · {visible.edges.length} edges
-						</span>
-					</>
-				)}
-			</div>
-			{activeReport === "health" && <AnalysisHealthView report={report} />}
+						/>{" "}
+						Direct
+					</label>
+					<label>
+						<input
+							type="checkbox"
+							checked={transitive}
+							onChange={(event) => {
+								setTransitive(event.target.checked);
+								reset();
+							}}
+						/>{" "}
+						Transitive
+					</label>
+					<button
+						type="button"
+						aria-label="Zoom out"
+						onClick={() => zoom(1.25)}
+					>
+						−
+					</button>
+					<button type="button" aria-label="Zoom in" onClick={() => zoom(0.8)}>
+						+
+					</button>
+					<button type="button" onClick={() => setViewBox(null)}>
+						Fit
+					</button>
+					<span className="stats">
+						{visible.nodes.length} nodes · {visible.edges.length} edges
+					</span>
+				</div>
+			)}
 			{activeReport === "why" && <WhyPackageView report={report} />}
 			{activeReport === "upgrade" && <UpgradePlanView report={report} />}
+			{activeReport === "integrations" && <IntegrationsView />}
 			{!activeReport &&
 				activeView === "architecture" &&
 				!report.architectureAvailable && (
 					<div className="notice">
-						Project references are unavailable in this report. Run depgraph
-						analyze again.
+						Project references are unavailable in this report. Run analysis
+						again.
 					</div>
 				)}
 			<main hidden={activeReport !== null}>
@@ -354,14 +311,16 @@ export function App({ report }: { report: GraphReport }) {
 									}}
 								>
 									<rect width="150" height="44" />
-									<text x="75" y="18" textAnchor="middle">
-										{node.label.length > 24
-											? `${node.label.slice(0, 21)}...`
-											: node.label}
-									</text>
-									<text x="75" y="34" textAnchor="middle" className="subtitle">
-										{node.type}
-									</text>
+									<foreignObject width="150" height="44" aria-hidden="true">
+										<div className="node-content">
+											<span className="node-label">
+												{node.label.length > 24
+													? `${node.label.slice(0, 21)}...`
+													: node.label}
+											</span>
+											<span className="subtitle">{node.type}</span>
+										</div>
+									</foreignObject>
 								</g>
 							);
 						})}

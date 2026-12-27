@@ -37,10 +37,13 @@ Unless marked otherwise, items below are proposed.
   `dotnet nuget why` output. Analysis reports progress while it runs.
 - The development preview reuses an existing analysis and supports live
   frontend updates without rerunning analysis or rewriting the report.
+- The local dashboard can start before analysis and run analysis from the
+  browser, showing progress and regenerating the offline HTML report.
 - An optional local service provides read-only AI upgrade suggestions. It
   previews the exact request and requires approval before sending it to a
   separately configured local model server. It uses a startup analysis
   snapshot, does not modify files or run tests, and reports omitted evidence.
+  Dashboard-triggered analysis refreshes the snapshot when complete.
   The standalone HTML remains offline. Integration has been exercised with a
   mock model, not a real local model.
 - Analysis and UI behavior have not been validated at the scale of the intended
@@ -184,6 +187,8 @@ Unless marked otherwise, items below are proposed.
 
 ### 7. AI-assisted investigation
 
+- [x] Separate AI request preparation and generation behind a provider
+      interface, with a local Ollama-compatible provider as the default.
 - [x] Provide a read-only upgrade-plan view backed by an optional local service
       and an OpenAI-compatible local model server. Show the exact context and
       request for review and require approval before making a model request.
