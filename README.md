@@ -104,7 +104,10 @@ Failed analysis or restore leaves the previous report in place, so check the
 analysis timestamp. Restore warning capture is based on warning lines in
 `dotnet restore` output.
 
-The **Dependencies** graph's **Why this package?** section reconstructs
+Drag the divider beside the **Dependencies** graph or the **Integrations**
+settings panel to resize it; the focused divider also supports the arrow, Home,
+and End keys.
+The **Why this package?** section reconstructs
 dependency paths for the selected package from each
 analyzed project's default `obj/project.assets.json`, retaining resolved
 versions and target frameworks/runtime identifiers. Project references can
@@ -163,12 +166,14 @@ ollama pull qwen2.5-coder:7b
 ```
 
 Start the dashboard in an initialized repository and open **Integrations**.
-Enter the model name and Ollama server URL (for example
+Choose **Add connection**, enter the model and Ollama server URL (for example
 `http://127.0.0.1:11434`), then select **Test connection** and **Save and
-enable**. The test only reads Ollama's model inventory: it checks reachability
+activate**. A name is optional; otherwise the card displays `Ollama - <model>`.
+Create multiple connections and select a card to activate it and edit its
+settings. The test only reads Ollama's model inventory: it checks reachability
 and whether the model is installed, but does not run inference or send analysis
-data. The settings take effect immediately without restarting the dashboard.
-Select **Disable saved integration** to turn it off.
+data. Changes take effect immediately. Select **Disable AI planning** to turn
+it off.
 
 Non-secret settings are stored in `.depgraph/integrations.db` in the analyzed
 repository and survive analysis runs and restarts. Add this file and its SQLite
@@ -185,11 +190,11 @@ dotnet run --project src/DepGraph.Cli -- serve \
 ```
 
 When `--model` is supplied, its command-line configuration (including
-`--model-endpoint`) overrides saved settings for that run. Changes made in
-Integrations are saved but do not replace the command-line configuration until
-the service is restarted without `--model`. If only `--model-endpoint` is
-supplied, it overrides the saved endpoint for that run while the saved model
-and enabled state remain editable. An endpoint alone does not enable AI.
+`--model-endpoint`) is initially active. If only `--model-endpoint` is supplied,
+it initially overrides the saved endpoint; an endpoint alone does not enable AI.
+Selecting or creating a connection in Integrations replaces command-line
+settings for the current session and saves the selected connection. Command-line
+options supplied on a subsequent start take effect again.
 
 Select **AI upgrade plan**. Choose a package and target version, review the
 complete request, then explicitly approve sending it to the local model.

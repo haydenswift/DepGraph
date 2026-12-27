@@ -1,6 +1,7 @@
 @baseUrl = http://127.0.0.1:5180
 @token = paste-token-from-dashboard-meta
 @previewId = paste-preview-id-from-context-response
+@connectionId = paste-connection-id
 
 ### Dashboard
 GET {{baseUrl}}/
@@ -20,6 +21,50 @@ X-DepGraph-Token: {{token}}
 
 ### Saved and active Ollama settings
 GET {{baseUrl}}/api/integrations/ollama
+X-DepGraph-Token: {{token}}
+
+### List saved connections and the effective configuration
+GET {{baseUrl}}/api/integrations
+X-DepGraph-Token: {{token}}
+
+### Create and activate a connection
+POST {{baseUrl}}/api/integrations
+Origin: {{baseUrl}}
+X-DepGraph-Token: {{token}}
+Content-Type: application/json
+
+{
+  "type": "ollama",
+  "name": null,
+  "model": "qwen2.5-coder:7b",
+  "endpoint": "http://127.0.0.1:11434"
+}
+
+### Get a connection (404 for an unknown ID)
+GET {{baseUrl}}/api/integrations/{{connectionId}}
+X-DepGraph-Token: {{token}}
+
+### Update a connection
+PUT {{baseUrl}}/api/integrations/{{connectionId}}
+Origin: {{baseUrl}}
+X-DepGraph-Token: {{token}}
+Content-Type: application/json
+
+{
+  "type": "ollama",
+  "name": "Local coding model",
+  "model": "qwen2.5-coder:7b",
+  "endpoint": "http://127.0.0.1:11434"
+}
+
+### Activate a saved connection
+PUT {{baseUrl}}/api/integrations/{{connectionId}}/activation
+Origin: {{baseUrl}}
+X-DepGraph-Token: {{token}}
+
+### Disable AI planning
+DELETE {{baseUrl}}/api/integrations/active
+Origin: {{baseUrl}}
 X-DepGraph-Token: {{token}}
 
 ### Test a model inventory without sending analysis data or running inference

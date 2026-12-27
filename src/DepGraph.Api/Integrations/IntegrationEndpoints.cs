@@ -10,6 +10,80 @@ internal static class IntegrationEndpoints
 {
     public static void MapIntegrationEndpoints(this WebApplication app)
     {
+        app.MapGet("/api/integrations", (IOllamaIntegrationService service, CancellationToken cancellationToken) =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return TypedResults.Ok(service.GetConnections());
+        }).WithName("ListIntegrations").WithSummary("List saved AI connections and the effective configuration");
+
+        app.MapGet("/api/integrations/{id}",
+            Results<Ok<IntegrationConnection>, NotFound> (string id, IOllamaIntegrationService service,
+                CancellationToken cancellationToken) =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var connection = service.GetConnections().Connections.FirstOrDefault(item => item.Id == id);
+            return connection is null ? TypedResults.NotFound() : TypedResults.Ok(connection);
+        }).WithName("GetIntegration").WithSummary("Get a saved AI connection");
+
+        app.MapPost("/api/integrations",
+            async Task<Results<Created<IntegrationConnection>, ProblemHttpResult>> (
+                SaveIntegrationRequest request, IOllamaIntegrationService service, CancellationToken cancellationToken) =>
+        {
+            try
+            {
+                var connection = await service.CreateAsync(request, cancellationToken);
+                return TypedResults.Created($"/api/integrations/{connection.Id}", connection);
+            }
+            catch (ArgumentException exception)
+            {
+                return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: exception.Message);
+            }
+            catch (IntegrationWriteConflictException exception)
+            {
+                return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, detail: exception.Message);
+            }
+        }).WithName("CreateIntegration").WithSummary("Create and activate an AI connection");
+
+        app.MapPut("/api/integrations/{id}",
+            async Task<Results<Ok<IntegrationConnection>, NotFound, ProblemHttpResult>> (
+                string id, SaveIntegrationRequest request, IOllamaIntegrationService service, CancellationToken cancellationToken) =>
+        {
+            try { return TypedResults.Ok(await service.UpdateAsync(id, request, cancellationToken)); }
+            catch (KeyNotFoundException) { return TypedResults.NotFound(); }
+            catch (ArgumentException exception)
+            {
+                return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: exception.Message);
+            }
+            catch (IntegrationWriteConflictException exception)
+            {
+                return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, detail: exception.Message);
+            }
+        }).WithName("UpdateIntegration").WithSummary("Update a saved AI connection");
+
+        app.MapPut("/api/integrations/{id}/activation",
+            async Task<Results<Ok<IntegrationListResponse>, NotFound, ProblemHttpResult>> (
+                string id, IOllamaIntegrationService service, CancellationToken cancellationToken) =>
+        {
+            try { return TypedResults.Ok(await service.ActivateAsync(id, cancellationToken)); }
+            catch (KeyNotFoundException) { return TypedResults.NotFound(); }
+            catch (IntegrationWriteConflictException exception)
+            {
+                return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, detail: exception.Message);
+            }
+        }).WithName("ActivateIntegration").WithSummary("Activate a saved AI connection");
+
+        app.MapDelete("/api/integrations/active",
+            async Task<Results<Ok<IntegrationListResponse>, ProblemHttpResult>> (
+                IOllamaIntegrationService service, CancellationToken cancellationToken) =>
+        {
+            try { return TypedResults.Ok(await service.ActivateAsync(null, cancellationToken)); }
+            catch (IntegrationWriteConflictException exception)
+            {
+                return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, detail: exception.Message);
+            }
+        })
+            .WithName("DisableIntegration").WithSummary("Disable the active AI connection");
+
         app.MapGet("/api/integrations/ollama", (IOllamaIntegrationService service, CancellationToken cancellationToken) =>
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -29,6 +103,10 @@ internal static class IntegrationEndpoints
             catch (ArgumentException exception)
             {
                 return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: exception.Message);
+            }
+            catch (IntegrationWriteConflictException exception)
+            {
+                return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, detail: exception.Message);
             }
         }).WithName("SaveOllamaIntegration")
             .WithSummary("Save or disable the Ollama integration");

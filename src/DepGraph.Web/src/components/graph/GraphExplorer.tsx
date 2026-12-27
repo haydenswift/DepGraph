@@ -4,6 +4,7 @@ import type { Point } from "../../layout";
 import { edgePath, layoutGraph } from "../../layout";
 import type { GraphNode, GraphReport, GraphView } from "../../model";
 import { filterGraph } from "../../model";
+import { useResizableSidebar } from "../sidebar/useResizableSidebar";
 
 interface ViewBox {
 	x: number;
@@ -57,6 +58,12 @@ export function GraphExplorer({
 	const [viewBox, setViewBox] = useState<ViewBox | null>(null);
 	const svg = useRef<SVGSVGElement>(null);
 	const drag = useRef<Drag | null>(null);
+	const sidebar = useResizableSidebar({
+		enabled: view === "dependency",
+		initialWidth: 340,
+		label: "Resize dependency details",
+		controls: "dependency-details",
+	});
 	const visible = useMemo(
 		() => filterGraph(report, view, query, direct, transitive),
 		[report, view, query, direct, transitive],
@@ -73,7 +80,6 @@ export function GraphExplorer({
 	};
 	const location = (id: string) => positions[id] ?? layout.positions[id];
 	const selectedNode = visible.nodes.find((node) => node.id === selected);
-
 	function reset() {
 		setSelected(null);
 		setPositions({});
@@ -232,7 +238,12 @@ export function GraphExplorer({
 					Project references are unavailable in this report. Run analysis again.
 				</div>
 			)}
-			<main hidden={hidden}>
+			<main
+				ref={sidebar.containerRef}
+				hidden={hidden}
+				className={view === "dependency" ? "resizable-graph" : undefined}
+				style={view === "dependency" ? sidebar.style : undefined}
+			>
 				<section className="graph" aria-label="Dependency graph">
 					<div className="legend">
 						<span>🔵 Project</span>
@@ -319,7 +330,10 @@ export function GraphExplorer({
 						})}
 					</svg>
 				</section>
-				<aside>{renderDetails(selectedNode)}</aside>
+				{sidebar.divider}
+				<aside id={view === "dependency" ? "dependency-details" : undefined}>
+					{renderDetails(selectedNode)}
+				</aside>
 			</main>
 		</>
 	);

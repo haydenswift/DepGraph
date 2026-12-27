@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DepGraph.Api;
+using Microsoft.Data.Sqlite;
 
 namespace DepGraph.Core.Tests;
 
@@ -15,6 +16,172 @@ public sealed class OllamaIntegrationTests
     {
         Packages = [new PackageProfile("Example.Package", "1.0", ["App"], [], [])]
     };
+
+    [Fact]
+    public async Task Connections_RejectInvalidSettingsAndUnknownIds()
+    {
+        var repository = Directory.CreateTempSubdirectory("depgraph-invalid-connection-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(repository.FullName, ".depgraph"));
+            await using var server = await DashboardServer.StartAsync(repository.FullName, null, null, DefaultEndpoint, 0);
+            using var client = await AuthorizedClientAsync(server);
+            using var unsupported = await client.PostAsJsonAsync("/api/integrations",
+                new { type = "unknown", model = "example", endpoint = "http://127.0.0.1:11434" });
+            Assert.Equal(HttpStatusCode.BadRequest, unsupported.StatusCode);
+            using var remote = await client.PostAsJsonAsync("/api/integrations",
+                new { type = "ollama", model = "example", endpoint = "http://example.com" });
+            Assert.Equal(HttpStatusCode.BadRequest, remote.StatusCode);
+            using var missing = await client.PutAsJsonAsync("/api/integrations/missing",
+                new { type = "ollama", model = "example", endpoint = "http://127.0.0.1:11434" });
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+            Assert.False(File.Exists(Path.Combine(repository.FullName, ".depgraph", "integrations.db")));
+        }
+        finally { repository.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task ConcurrentDashboards_RejectStaleWritesWithoutLosingConnections()
+    {
+        var repository = Directory.CreateTempSubdirectory("depgraph-concurrent-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(repository.FullName, ".depgraph"));
+            await using var firstServer = await DashboardServer.StartAsync(repository.FullName, null, null, DefaultEndpoint, 0);
+            await using var secondServer = await DashboardServer.StartAsync(repository.FullName, null, null, DefaultEndpoint, 0);
+            using var first = await AuthorizedClientAsync(firstServer);
+            using var second = await AuthorizedClientAsync(secondServer);
+            using var created = await first.PostAsJsonAsync("/api/integrations",
+                new { type = "ollama", name = "", model = "first", endpoint = "http://127.0.0.1:11434" });
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            using var conflict = await second.PostAsJsonAsync("/api/integrations",
+                new { type = "ollama", name = "", model = "second", endpoint = "http://127.0.0.1:11434" });
+            Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+            using var refreshed = JsonDocument.Parse(await second.GetStringAsync("/api/integrations"));
+            Assert.Equal("first", refreshed.RootElement.GetProperty("connections")[0].GetProperty("model").GetString());
+            using var retry = await second.PostAsJsonAsync("/api/integrations",
+                new { type = "ollama", name = "", model = "second", endpoint = "http://127.0.0.1:11434" });
+            Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
+        }
+        finally { repository.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task Connections_SwitchPersistAndOverrideCommandLine()
+    {
+        var repository = Directory.CreateTempSubdirectory("depgraph-connections-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(repository.FullName, ".depgraph"));
+            string firstId;
+            string secondId;
+            await using (var server = await DashboardServer.StartAsync(repository.FullName, Analysis, "cli-model", DefaultEndpoint, 0))
+            using (var client = await AuthorizedClientAsync(server))
+            {
+                using var first = await client.PostAsJsonAsync("/api/integrations",
+                    new { type = "ollama", name = (string?)null, model = "first", endpoint = "http://127.0.0.1:11434" });
+                Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+                using var firstJson = JsonDocument.Parse(await first.Content.ReadAsStringAsync());
+                firstId = firstJson.RootElement.GetProperty("id").GetString()!;
+                Assert.EndsWith(firstId, first.Headers.Location!.ToString());
+
+                using var second = await client.PostAsJsonAsync("/api/integrations",
+                    new { type = "ollama", name = "Work model", model = "second", endpoint = "http://127.0.0.1:11434" });
+                Assert.Equal(HttpStatusCode.Created, second.StatusCode);
+                using var secondJson = JsonDocument.Parse(await second.Content.ReadAsStringAsync());
+                secondId = secondJson.RootElement.GetProperty("id").GetString()!;
+                using var state = JsonDocument.Parse(await client.GetStringAsync("/api/integrations"));
+                Assert.Equal(2, state.RootElement.GetProperty("connections").GetArrayLength());
+                Assert.Equal(secondId, state.RootElement.GetProperty("activeId").GetString());
+                Assert.Equal("second", state.RootElement.GetProperty("active").GetProperty("model").GetString());
+                Assert.False(state.RootElement.GetProperty("commandLineOverride").GetBoolean());
+
+                using var preview = await client.PostAsJsonAsync("/api/upgrade-context",
+                    new { packageId = "Example.Package", targetVersion = "2.0" });
+                using var previewJson = JsonDocument.Parse(await preview.Content.ReadAsStringAsync());
+                var previewId = previewJson.RootElement.GetProperty("previewId").GetString();
+                using var activated = await client.PutAsync($"/api/integrations/{firstId}/activation", null);
+                Assert.Equal(HttpStatusCode.OK, activated.StatusCode);
+                using var stale = await client.PostAsJsonAsync("/api/upgrade-plan", new { previewId });
+                Assert.Equal(HttpStatusCode.BadRequest, stale.StatusCode);
+
+                using var updated = await client.PutAsJsonAsync($"/api/integrations/{firstId}",
+                    new { type = "ollama", name = "Custom", model = "updated", endpoint = "http://127.0.0.1:11434" });
+                Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+            }
+
+            await using (var server = await DashboardServer.StartAsync(repository.FullName, Analysis, "another-cli", DefaultEndpoint, 0))
+            using (var client = await AuthorizedClientAsync(server))
+            {
+                using var overridden = JsonDocument.Parse(await client.GetStringAsync("/api/integrations"));
+                Assert.True(overridden.RootElement.GetProperty("commandLineOverride").GetBoolean());
+                Assert.Equal("another-cli", overridden.RootElement.GetProperty("active").GetProperty("model").GetString());
+                using var selected = await client.PutAsync($"/api/integrations/{secondId}/activation", null);
+                using var selectedJson = JsonDocument.Parse(await selected.Content.ReadAsStringAsync());
+                Assert.False(selectedJson.RootElement.GetProperty("commandLineOverride").GetBoolean());
+                Assert.Equal("second", selectedJson.RootElement.GetProperty("active").GetProperty("model").GetString());
+            }
+
+            await using (var server = await DashboardServer.StartAsync(repository.FullName, Analysis, null, DefaultEndpoint, 0))
+            using (var client = await AuthorizedClientAsync(server))
+            {
+                using var loaded = JsonDocument.Parse(await client.GetStringAsync("/api/integrations"));
+                Assert.Equal(secondId, loaded.RootElement.GetProperty("activeId").GetString());
+                Assert.Equal(2, loaded.RootElement.GetProperty("connections").GetArrayLength());
+                Assert.Contains(loaded.RootElement.GetProperty("connections").EnumerateArray(),
+                    item => item.GetProperty("name").GetString() == "Custom" &&
+                        item.GetProperty("model").GetString() == "updated");
+                using var disabled = await client.DeleteAsync("/api/integrations/active");
+                Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
+                using var missing = await client.PutAsync("/api/integrations/missing/activation", null);
+                Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+            }
+        }
+        finally { repository.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LegacyDatabase_MigratesWithoutLosingSettings(bool enabled)
+    {
+        var repository = Directory.CreateTempSubdirectory("depgraph-legacy-");
+        try
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(repository.FullName, ".depgraph"));
+            await using (var connection = new SqliteConnection($"Data Source={Path.Combine(directory.FullName, "integrations.db")}"))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    CREATE TABLE ollama (id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL, model TEXT NOT NULL, endpoint TEXT NOT NULL);
+                    INSERT INTO ollama VALUES (1, $enabled, 'legacy', 'http://127.0.0.1:11434');
+                    PRAGMA user_version = 1;
+                    """;
+                command.Parameters.AddWithValue("$enabled", enabled ? 1 : 0);
+                await command.ExecuteNonQueryAsync();
+            }
+            await using (var server = await DashboardServer.StartAsync(repository.FullName, null, null, DefaultEndpoint, 0))
+            using (var client = await AuthorizedClientAsync(server))
+            {
+                using var before = JsonDocument.Parse(await client.GetStringAsync("/api/integrations"));
+                Assert.Equal(enabled, before.RootElement.GetProperty("activeId").ValueKind == JsonValueKind.String);
+                Assert.Equal("legacy", before.RootElement.GetProperty("connections")[0].GetProperty("model").GetString());
+                using var created = await client.PostAsJsonAsync("/api/integrations",
+                    new { type = "ollama", name = "", model = "new", endpoint = "http://127.0.0.1:11434" });
+                Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            }
+            await using (var server = await DashboardServer.StartAsync(repository.FullName, null, null, DefaultEndpoint, 0))
+            using (var client = await AuthorizedClientAsync(server))
+            using (var loaded = JsonDocument.Parse(await client.GetStringAsync("/api/integrations")))
+            {
+                Assert.Equal(2, loaded.RootElement.GetProperty("connections").GetArrayLength());
+                Assert.Equal("legacy", loaded.RootElement.GetProperty("connections")[0].GetProperty("model").GetString());
+                Assert.Equal("new", loaded.RootElement.GetProperty("active").GetProperty("model").GetString());
+            }
+        }
+        finally { repository.Delete(recursive: true); }
+    }
 
     [Fact]
     public async Task Settings_PersistRestartInvalidatePreviewsAndDisable()

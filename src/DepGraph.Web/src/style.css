@@ -61,6 +61,23 @@ main {
 main[hidden] {
 	display: none;
 }
+.resizable-graph {
+	grid-template-columns: minmax(0, 1fr) 4px var(--sidebar-width);
+}
+.sidebar-resizer {
+	width: 4px;
+	height: 100%;
+	margin: 0;
+	border: 0;
+	background: #374151;
+	cursor: col-resize;
+	touch-action: none;
+}
+.sidebar-resizer:hover,
+.sidebar-resizer:focus-visible {
+	background: #2e3a4b;
+	outline: none;
+}
 .graph {
 	position: relative;
 	overflow: hidden;
@@ -181,6 +198,12 @@ aside code {
 		grid-template-columns: 1fr;
 		grid-template-rows: minmax(420px, 65vh) auto;
 		height: auto;
+	}
+	.resizable-graph {
+		grid-template-columns: 1fr;
+	}
+	.sidebar-resizer {
+		display: none;
 	}
 	aside {
 		border-left: 0;

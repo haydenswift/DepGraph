@@ -36,7 +36,9 @@ public sealed class DashboardServer : IAsyncDisposable
         var commandLine = model is null && !endpointOverride ? null
             : new OllamaCommandLineOverride(model?.Trim(), OllamaIntegrationService.Validate(
                 new UpdateOllamaIntegrationRequest(true, model ?? "placeholder", endpoint.ToString())).Endpoint);
-        var effective = OllamaIntegrationService.Resolve(saved, commandLine);
+        var activeConnection = saved.Connections.FirstOrDefault(item => item.Id == saved.ActiveId);
+        var effective = OllamaIntegrationService.Resolve(activeConnection is null ? null
+            : new OllamaSettings(true, activeConnection.Model, activeConnection.Endpoint), commandLine);
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
         {
             Args = [],

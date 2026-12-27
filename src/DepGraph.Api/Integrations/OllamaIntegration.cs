@@ -17,6 +17,17 @@ public sealed record UpdateOllamaIntegrationRequest(bool? Enabled, string? Model
 /// <summary>Results of checking the Ollama model inventory, without inference.</summary>
 public sealed record OllamaConnectionResponse(bool ServerReachable, bool ModelAvailable, bool InferenceTested);
 
+/// <summary>A saved AI connection.</summary>
+public sealed record IntegrationConnection(string Id, string Type, string? Name, string Model, string Endpoint);
+
+/// <summary>Saved connections and the effective AI configuration.</summary>
+public sealed record IntegrationListResponse(
+    IReadOnlyList<IntegrationConnection> Connections, string? ActiveId,
+    OllamaSettings? Active, bool CommandLineOverride);
+
+/// <summary>Connection details to create or update.</summary>
+public sealed record SaveIntegrationRequest(string? Type, string? Name, string? Model, string? Endpoint);
+
 internal sealed record OllamaCommandLineOverride(string? Model, string Endpoint);
 
 internal interface IOllamaIntegrationService
@@ -24,23 +35,41 @@ internal interface IOllamaIntegrationService
     OllamaIntegrationResponse Get();
     Task<OllamaIntegrationResponse> SaveAsync(UpdateOllamaIntegrationRequest request, CancellationToken cancellationToken);
     Task<OllamaConnectionResponse> TestAsync(UpdateOllamaIntegrationRequest request, CancellationToken cancellationToken);
+    IntegrationListResponse GetConnections();
+    Task<IntegrationConnection> CreateAsync(SaveIntegrationRequest request, CancellationToken cancellationToken);
+    Task<IntegrationConnection> UpdateAsync(string id, SaveIntegrationRequest request, CancellationToken cancellationToken);
+    Task<IntegrationListResponse> ActivateAsync(string? id, CancellationToken cancellationToken);
 }
 
 internal sealed class OllamaIntegrationService(
     IIntegrationStore store, DashboardState dashboard, HttpClient client,
-    OllamaSettings? saved, OllamaCommandLineOverride? commandLine) : IOllamaIntegrationService
+    IntegrationState initial, OllamaCommandLineOverride? commandLine) : IOllamaIntegrationService
 {
     private readonly object _sync = new();
     private readonly SemaphoreSlim _writeLock = new(1, 1);
-    private OllamaSettings? _saved = saved;
+    private IntegrationState _state = initial;
+    private OllamaCommandLineOverride? _commandLine = commandLine;
 
     public OllamaIntegrationResponse Get()
     {
         lock (_sync)
         {
-            var effective = Resolve(_saved, commandLine);
-            return new OllamaIntegrationResponse(_saved, effective is { Enabled: true } ? effective : null,
-                commandLine is not null);
+            var selected = _state.Connections.FirstOrDefault(item => item.Id == _state.ActiveId)
+                ?? _state.Connections.FirstOrDefault();
+            var saved = selected is null ? null : ToSettings(selected, selected.Id == _state.ActiveId);
+            var effective = Resolve(ActiveSettings(_state), _commandLine);
+            return new OllamaIntegrationResponse(saved, effective is { Enabled: true } ? effective : null,
+                _commandLine is not null);
+        }
+    }
+
+    public IntegrationListResponse GetConnections()
+    {
+        lock (_sync)
+        {
+            var effective = Resolve(ActiveSettings(_state), _commandLine);
+            return new IntegrationListResponse(_state.Connections.ToArray(), _state.ActiveId,
+                effective is { Enabled: true } ? effective : null, _commandLine is not null);
         }
     }
 
@@ -48,26 +77,154 @@ internal sealed class OllamaIntegrationService(
         UpdateOllamaIntegrationRequest request, CancellationToken cancellationToken)
     {
         var settings = Validate(request);
-        var effective = Resolve(settings, commandLine);
-        var provider = effective is { Enabled: true }
-            ? new OllamaProvider(new Uri(effective.Endpoint), effective.Model, client)
-            : null;
         await _writeLock.WaitAsync(cancellationToken);
         try
         {
-            await store.SaveAsync(settings, cancellationToken);
+            IntegrationState next;
+            OllamaCommandLineOverride? currentCommandLine;
             lock (_sync)
             {
-                if (Resolve(_saved, commandLine) != effective)
-                    dashboard.SetProvider(provider);
-                _saved = settings;
-                return Get();
+                var existing = _state.Connections.FirstOrDefault(item => item.Id == _state.ActiveId)
+                    ?? _state.Connections.FirstOrDefault();
+                var connection = new IntegrationConnection(existing?.Id ?? Guid.NewGuid().ToString("N"),
+                    "ollama", existing?.Name, settings.Model, settings.Endpoint);
+                next = _state with
+                {
+                    Connections = _state.Connections.Where(item => item.Id != connection.Id).Append(connection).ToArray(),
+                    ActiveId = settings.Enabled ? connection.Id : null
+                };
+                currentCommandLine = _commandLine;
             }
+            await CommitAsync(next, currentCommandLine, cancellationToken);
+            return Get();
         }
         finally
         {
             _writeLock.Release();
         }
+    }
+
+    public async Task<IntegrationConnection> CreateAsync(SaveIntegrationRequest request, CancellationToken cancellationToken)
+    {
+        var connection = ValidateConnection(new IntegrationConnection(Guid.NewGuid().ToString("N"),
+            request.Type ?? "", request.Name, request.Model ?? "", request.Endpoint ?? ""));
+        await _writeLock.WaitAsync(cancellationToken);
+        try
+        {
+            IntegrationState next;
+            lock (_sync)
+                next = _state with
+                {
+                    Connections = _state.Connections.Append(connection).ToArray(), ActiveId = connection.Id
+                };
+            await CommitAsync(next, null, cancellationToken);
+            return connection;
+        }
+        finally { _writeLock.Release(); }
+    }
+
+    public async Task<IntegrationConnection> UpdateAsync(
+        string id, SaveIntegrationRequest request, CancellationToken cancellationToken)
+    {
+        var connection = ValidateConnection(new IntegrationConnection(id, request.Type ?? "",
+            request.Name, request.Model ?? "", request.Endpoint ?? ""));
+        await _writeLock.WaitAsync(cancellationToken);
+        try
+        {
+            IntegrationState next;
+            OllamaCommandLineOverride? currentCommandLine;
+            lock (_sync)
+            {
+                if (!_state.Connections.Any(item => item.Id == id))
+                    throw new KeyNotFoundException("Connection not found.");
+                next = _state with
+                {
+                    Connections = _state.Connections.Select(item => item.Id == id ? connection : item).ToArray()
+                };
+                currentCommandLine = _commandLine;
+            }
+            await CommitAsync(next, currentCommandLine, cancellationToken);
+            return connection;
+        }
+        finally { _writeLock.Release(); }
+    }
+
+    public async Task<IntegrationListResponse> ActivateAsync(string? id, CancellationToken cancellationToken)
+    {
+        await _writeLock.WaitAsync(cancellationToken);
+        try
+        {
+            IntegrationState next;
+            lock (_sync)
+            {
+                if (id is not null && !_state.Connections.Any(item => item.Id == id))
+                    throw new KeyNotFoundException("Connection not found.");
+                next = _state with { ActiveId = id };
+            }
+            await CommitAsync(next, null, cancellationToken);
+            return GetConnections();
+        }
+        finally { _writeLock.Release(); }
+    }
+
+    private async Task CommitAsync(
+        IntegrationState next, OllamaCommandLineOverride? nextCommandLine, CancellationToken cancellationToken)
+    {
+        var effective = Resolve(ActiveSettings(next), nextCommandLine);
+        var provider = effective is { Enabled: true }
+            ? new OllamaProvider(new Uri(effective.Endpoint), effective.Model, client)
+            : null;
+        IntegrationState persisted;
+        try
+        {
+            persisted = await store.SaveAsync(next, cancellationToken);
+        }
+        catch (IntegrationWriteConflictException)
+        {
+            var latest = await store.LoadAsync(cancellationToken);
+            lock (_sync)
+            {
+                var previous = Resolve(ActiveSettings(_state), _commandLine);
+                var current = Resolve(ActiveSettings(latest), _commandLine);
+                if (previous != current)
+                    dashboard.SetProvider(current is { Enabled: true }
+                        ? new OllamaProvider(new Uri(current.Endpoint), current.Model, client)
+                        : null);
+                _state = latest;
+            }
+            throw;
+        }
+        lock (_sync)
+        {
+            if (Resolve(ActiveSettings(_state), _commandLine) != effective)
+                dashboard.SetProvider(provider);
+            _state = persisted;
+            _commandLine = nextCommandLine;
+        }
+    }
+
+    private static OllamaSettings? ActiveSettings(IntegrationState state)
+    {
+        var selected = state.Connections.FirstOrDefault(item => item.Id == state.ActiveId);
+        return selected is null ? null : ToSettings(selected, true);
+    }
+
+    private static OllamaSettings ToSettings(IntegrationConnection item, bool enabled) =>
+        new(enabled, item.Model, item.Endpoint);
+
+    internal static IntegrationConnection ValidateConnection(IntegrationConnection connection)
+    {
+        if (connection.Type != "ollama")
+            throw new ArgumentException("Unsupported integration type.");
+        if (connection.Name?.Trim().Length > 200)
+            throw new ArgumentException("The connection name must be at most 200 characters.");
+        var settings = Validate(new UpdateOllamaIntegrationRequest(true, connection.Model, connection.Endpoint));
+        return connection with
+        {
+            Name = string.IsNullOrWhiteSpace(connection.Name) ? null : connection.Name.Trim(),
+            Model = settings.Model,
+            Endpoint = settings.Endpoint
+        };
     }
 
     internal static OllamaSettings? Resolve(OllamaSettings? saved, OllamaCommandLineOverride? commandLine)
