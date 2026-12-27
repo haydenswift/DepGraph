@@ -1,7 +1,8 @@
 import type { GraphView } from "../../model";
 import styles from "./Navbar.module.css";
 
-export type NavbarReport = "analyse" | "upgrade" | "integrations";
+export type NavbarReport =
+	"analyse" | "upgrade" | "integrations" | "resolution";
 
 interface NavbarProps {
 	activeView: GraphView;
@@ -39,9 +40,15 @@ export default function Navbar({
 			<button
 				type="button"
 				className={
-					!activeReport && activeView === "dependency" ? styles.active : ""
+					(!activeReport && activeView === "dependency") ||
+					activeReport === "resolution"
+						? styles.active
+						: ""
 				}
-				aria-pressed={!activeReport && activeView === "dependency"}
+				aria-pressed={
+					(!activeReport && activeView === "dependency") ||
+					activeReport === "resolution"
+				}
 				onClick={() => onGraphChange("dependency")}
 			>
 				Dependencies

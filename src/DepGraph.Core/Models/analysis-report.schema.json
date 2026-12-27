@@ -23,6 +23,30 @@
       }
     },
     "packages": { "type": "array", "items": { "$ref": "#/$defs/package" } },
+    "vulnerabilityAudit": {
+      "type": ["object", "null"],
+      "required": ["CheckedAt", "SourceCount", "Findings", "Error"],
+      "properties": {
+        "CheckedAt": { "type": "string", "format": "date-time" },
+        "SourceCount": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "Error": { "oneOf": [{ "$ref": "#/$defs/name" }, { "type": "null" }] },
+        "Findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["PackageId", "Version", "ProjectPath", "Framework", "Severity", "Advisory"],
+            "properties": {
+              "PackageId": { "$ref": "#/$defs/name" },
+              "Version": { "$ref": "#/$defs/name" },
+              "ProjectPath": { "$ref": "#/$defs/name" },
+              "Framework": { "$ref": "#/$defs/name" },
+              "Severity": { "$ref": "#/$defs/name" },
+              "Advisory": { "type": "string", "format": "uri", "pattern": "^https?://" }
+            }
+          }
+        }
+      }
+    },
     "dependencyGraphs": {
       "type": ["array", "null"],
       "items": { "$ref": "#/$defs/dependencyGraph" }

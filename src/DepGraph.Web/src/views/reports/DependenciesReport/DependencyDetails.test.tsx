@@ -135,3 +135,113 @@ it("makes truncated results visible", () => {
 		render(packageNode, { ...report, dependencyGraphs: [graph] }),
 	).toContain("Results are limited to 100 paths");
 });
+
+it("shows matching advisory details and explains aggregate package versions", () => {
+	const html = render(packageNode, {
+		...report,
+		vulnerabilityAudit: {
+			checkedAt: "2026-01-01T00:00:00Z",
+			sourceCount: 1,
+			error: "A source could not be reached",
+			findings: [
+				{
+					packageId: "a",
+					version: "1",
+					projectPath: "App.csproj",
+					framework: "net8.0",
+					severity: "High",
+					advisory: "https://example.test/advisory",
+				},
+				{
+					packageId: "B",
+					version: "2",
+					projectPath: "Other.csproj",
+					framework: "net10.0",
+					severity: "Low",
+					advisory: "https://example.test/other",
+				},
+			],
+		},
+	});
+	expect(html).toContain("<summary>Vulnerabilities (1)</summary>");
+	expect(html).toContain("A source could not be reached");
+	expect(html).toContain("net8.0");
+	expect(html).toContain("https://example.test/advisory");
+	expect(html).not.toContain("https://example.test/other");
+	expect(html).toContain("not necessarily every version");
+	expect(html).toContain("Source coverage and data freshness are not verified");
+});
+
+it("offers resolution only for a package with recorded findings", () => {
+	const audit = {
+		checkedAt: "2026-01-01T00:00:00Z",
+		sourceCount: 1,
+		error: null,
+		findings: [
+			{
+				packageId: "A",
+				version: "1",
+				projectPath: "App.csproj",
+				framework: "net10.0",
+				severity: "High",
+				advisory: "https://example.test/a",
+			},
+		],
+	};
+	const data = { ...report, vulnerabilityAudit: audit };
+	expect(
+		renderToStaticMarkup(
+			<DependencyDetails
+				node={packageNode}
+				report={data}
+				onPlanResolution={() => {}}
+			/>,
+		),
+	).toContain("Plan resolution");
+	expect(
+		renderToStaticMarkup(
+			<DependencyDetails
+				node={projectNode}
+				report={data}
+				onPlanResolution={() => {}}
+			/>,
+		),
+	).not.toContain("Plan resolution");
+	expect(
+		renderToStaticMarkup(
+			<DependencyDetails
+				node={packageNode}
+				report={report}
+				onPlanResolution={() => {}}
+			/>,
+		),
+	).not.toContain("Plan resolution");
+});
+
+it("does not describe absent or empty audit data as safe", () => {
+	expect(render(packageNode)).toContain(
+		"Vulnerability information was not recorded",
+	);
+	expect(
+		render(packageNode, {
+			...report,
+			vulnerabilityAudit: {
+				checkedAt: "2026-01-01T00:00:00Z",
+				sourceCount: 0,
+				findings: [],
+				error: null,
+			},
+		}),
+	).toContain("Unknown: no advisories were reported");
+	expect(
+		render(packageNode, {
+			...report,
+			vulnerabilityAudit: {
+				checkedAt: "2026-01-01T00:00:00Z",
+				sourceCount: 0,
+				findings: [],
+				error: "Source unavailable",
+			},
+		}),
+	).toContain("Unknown: the vulnerability check did not complete reliably");
+});

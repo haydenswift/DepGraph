@@ -49,13 +49,49 @@ adds evidence for resolved project-to-project call chains, and writes:
 
 - `.depgraph/knowledge/<package-id>/profile.json`
 - `.depgraph/knowledge/<package-id>/SKILL.md`
+- `.depgraph/knowledge/<package-id>/references/usage.md`
+- `.depgraph/knowledge/<package-id>/references/dependency-paths.md`
+- `.depgraph/knowledge/<package-id>/references/vulnerabilities.md`
 - `.depgraph/reports/analysis.json`
 
-Each generated `SKILL.md` includes the solution-wide `dotnet nuget why` output
-for that package, including available framework-specific dependency paths.
-Terminal colour codes and trailing padding are removed while retaining the
-dependency tree and project information.
-Analysis runs the command once per package, which can add time for large
+Each generated `SKILL.md` summarizes recorded versions by project and target,
+representative dependency paths, source usage, warnings, and investigation
+steps, along with known vulnerability advisories reported by NuGet. Summaries
+are bounded; follow their links for the complete recorded
+usage and solution-wide `dotnet nuget why` output, including available
+framework-specific dependency paths. Terminal colour codes and trailing padding
+are removed from the NuGet output. Analysis overwrites generated skills and
+profiles; the reference files must be absent or have DepGraph's generated-file
+marker before they can be overwritten.
+
+The generated Markdown omits values of detected string literals, but other
+evidence, paths, warnings, and NuGet output can still contain sensitive
+information. The structured `profile.json` and `analysis.json` retain original
+string-literal values; review all generated files before sharing them.
+
+Analysis runs `dotnet package list --vulnerable --include-transitive` once per
+solution using the configured NuGet audit sources (or package sources when no
+audit sources are configured). This may access the network; DepGraph does not
+add or change sources. NuGet can use cached advisory data and does not
+establish source coverage or freshness, so an absence of findings is shown as
+unknown, not safe. Failed or unreadable checks are reported as incomplete.
+NuGet configuration and advisory suppressions may also affect results.
+Advisory findings identify resolved versions, projects and frameworks; they do
+not establish exploitability, fixed versions or upgrade compatibility.
+The Dependencies graph marks packages red when any resolved version has a
+reported advisory; select a package to inspect its affected versions and links.
+Other packages are not necessarily safe. Run analysis again to add advisory
+data to reports generated before this feature.
+
+Select **Plan resolution** on an affected package to open a read-only workspace
+with its advisories, observed usage, dependency paths and suggested investigation
+steps. Fixed versions are not supplied by the NuGet check; consult the linked
+advisories. An optional proposed version can be passed to the AI upgrade planner,
+which includes recorded advisory evidence in the request preview. No files are
+modified, no verification commands are run, and no model request is sent until
+the existing explicit approval step.
+
+Analysis runs `dotnet nuget why` once per package, which can add time for large
 solutions. If the command fails or returns no output, analysis fails instead
 of writing incomplete knowledge or a new analysis report. Dependency paths
 alone do not establish whether an upgrade is compatible.

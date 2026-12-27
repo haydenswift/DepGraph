@@ -68,6 +68,15 @@ export function GraphExplorer({
 		() => filterGraph(report, view, query, direct, transitive),
 		[report, view, query, direct, transitive],
 	);
+	const vulnerablePackages = useMemo(
+		() =>
+			new Set(
+				report.vulnerabilityAudit?.findings.map((finding) =>
+					finding.packageId.toLowerCase(),
+				) ?? [],
+			),
+		[report.vulnerabilityAudit],
+	);
 	const layout = useMemo(
 		() => layoutGraph(visible.nodes, visible.edges),
 		[visible],
@@ -238,6 +247,16 @@ export function GraphExplorer({
 					Project references are unavailable in this report. Run analysis again.
 				</div>
 			)}
+			{!hidden && view === "dependency" && !report.vulnerabilityAudit && (
+				<div className="notice">
+					Vulnerability information was not recorded. Run analysis again.
+				</div>
+			)}
+			{!hidden && view === "dependency" && report.vulnerabilityAudit?.error && (
+				<div className="notice">
+					Vulnerability check incomplete: {report.vulnerabilityAudit.error}
+				</div>
+			)}
 			<main
 				ref={sidebar.containerRef}
 				hidden={hidden}
@@ -248,6 +267,10 @@ export function GraphExplorer({
 					<div className="legend">
 						<span>🔵 Project</span>
 						<span>🟣 Package</span>
+						{view === "dependency" && <span>🔴 Vulnerable package</span>}
+						{view === "dependency" && (
+							<span>Other packages: status unknown</span>
+						)}
 						<span>🟢 Direct</span>
 						<span>🟡 Transitive</span>
 					</div>
@@ -294,14 +317,22 @@ export function GraphExplorer({
 						{visible.nodes.map((node) => {
 							const position = location(node.id);
 							if (!position) return null;
+							const vulnerable =
+								node.type === "package" &&
+								node.packageId !== null &&
+								vulnerablePackages.has(node.packageId.toLowerCase());
 							return (
 								// biome-ignore lint/a11y/useSemanticElements: SVG nodes cannot be HTML buttons.
 								<g
 									key={node.id}
-									className={`node ${node.type}${selected === node.id ? " selected" : ""}`}
+									className={`node ${node.type}${vulnerable ? " vulnerable" : ""}${selected === node.id ? " selected" : ""}`}
 									role="button"
 									tabIndex={0}
-									aria-label={node.label}
+									aria-label={
+										vulnerable
+											? `${node.label}, known vulnerability reported`
+											: node.label
+									}
 									transform={`translate(${position.x - 75},${position.y - 22})`}
 									onPointerDown={(event) => {
 										event.stopPropagation();
@@ -322,7 +353,9 @@ export function GraphExplorer({
 													? `${node.label.slice(0, 21)}...`
 													: node.label}
 											</span>
-											<span className="subtitle">{node.type}</span>
+											<span className="subtitle">
+												{vulnerable ? "vulnerable package" : node.type}
+											</span>
 										</div>
 									</foreignObject>
 								</g>

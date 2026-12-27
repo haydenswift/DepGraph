@@ -59,6 +59,22 @@ export interface DependencyGraph {
 	warnings: string[];
 }
 
+export interface VulnerabilityFinding {
+	packageId: string;
+	version: string;
+	projectPath: string;
+	framework: string;
+	severity: string;
+	advisory: string;
+}
+
+export interface VulnerabilityAudit {
+	checkedAt: string;
+	sourceCount: number;
+	findings: VulnerabilityFinding[];
+	error: string | null;
+}
+
 export interface GraphReport {
 	schemaVersion: 1;
 	nodes: GraphNode[];
@@ -70,6 +86,7 @@ export interface GraphReport {
 	workspaceWarningsAvailable: boolean;
 	analysisHealth: AnalysisHealth | null;
 	dependencyGraphs: DependencyGraph[] | null;
+	vulnerabilityAudit?: VulnerabilityAudit | null;
 	solution: string;
 	analyzedAt: string;
 	architectureAvailable: boolean;
@@ -205,6 +222,42 @@ function isDependencyGraph(value: unknown): value is DependencyGraph {
 	);
 }
 
+function isVulnerabilityAudit(value: unknown): value is VulnerabilityAudit {
+	if (
+		!isRecord(value) ||
+		typeof value.checkedAt !== "string" ||
+		!Number.isFinite(Date.parse(value.checkedAt)) ||
+		typeof value.sourceCount !== "number" ||
+		!Number.isInteger(value.sourceCount) ||
+		value.sourceCount < 0 ||
+		(value.error !== null &&
+			(typeof value.error !== "string" || !value.error.trim())) ||
+		!Array.isArray(value.findings)
+	)
+		return false;
+	return value.findings.every((finding: unknown) => {
+		if (
+			!isRecord(finding) ||
+			!["packageId", "version", "projectPath", "framework", "severity"].every(
+				(key) => typeof finding[key] === "string" && !!finding[key].trim(),
+			) ||
+			typeof finding.advisory !== "string"
+		)
+			return false;
+		try {
+			const url = new URL(finding.advisory);
+			return (
+				(url.protocol === "https:" || url.protocol === "http:") &&
+				!url.username &&
+				!url.password
+			);
+		} catch (error) {
+			if (error instanceof TypeError) return false;
+			throw error;
+		}
+	});
+}
+
 export function parseGraphReport(text: string): GraphReport {
 	let value: unknown;
 	try {
@@ -240,6 +293,8 @@ export function parseGraphReport(text: string): GraphReport {
 		(value.dependencyGraphs != null &&
 			(!Array.isArray(value.dependencyGraphs) ||
 				!value.dependencyGraphs.every(isDependencyGraph))) ||
+		(value.vulnerabilityAudit != null &&
+			!isVulnerabilityAudit(value.vulnerabilityAudit)) ||
 		typeof value.solution !== "string" ||
 		typeof value.analyzedAt !== "string" ||
 		typeof value.architectureAvailable !== "boolean"
@@ -259,6 +314,9 @@ export function parseGraphReport(text: string): GraphReport {
 		workspaceWarningsAvailable: value.workspaceWarningsAvailable,
 		analysisHealth: value.analysisHealth,
 		dependencyGraphs: value.dependencyGraphs ?? null,
+		...(value.vulnerabilityAudit === undefined
+			? {}
+			: { vulnerabilityAudit: value.vulnerabilityAudit }),
 		solution: value.solution,
 		analyzedAt: value.analyzedAt,
 		architectureAvailable: value.architectureAvailable,

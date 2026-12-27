@@ -6,9 +6,13 @@ import { findPackagePaths } from "./paths";
 export function DependencyDetails({
 	node,
 	report,
+	onPlanResolution,
+	expanded = false,
 }: {
 	node: GraphNode | undefined;
 	report: GraphReport;
+	onPlanResolution?: (packageId: string) => void;
+	expanded?: boolean;
 }) {
 	const evidence = useMemo(
 		() =>
@@ -16,12 +20,21 @@ export function DependencyDetails({
 				? report.evidence.filter((item) =>
 						node.type === "project"
 							? item.projectName === node.label
-							: item.packageId === node.packageId,
+							: item.packageId.toLowerCase() === node.packageId?.toLowerCase(),
 					)
 				: [],
 		[node, report.evidence],
 	);
 	const packageId = node?.type === "package" ? node.packageId : null;
+	const audit = report.vulnerabilityAudit;
+	const advisories = useMemo(
+		() =>
+			audit?.findings.filter(
+				(finding) =>
+					finding.packageId.toLowerCase() === packageId?.toLowerCase(),
+			) ?? [],
+		[audit, packageId],
+	);
 	const paths = useMemo(
 		() => findPackagePaths(report.dependencyGraphs ?? [], packageId ?? ""),
 		[report.dependencyGraphs, packageId],
@@ -40,7 +53,72 @@ export function DependencyDetails({
 			<p>
 				{node ? `${node.type} node` : "Select a node to inspect its evidence."}
 			</p>
-			<details className={styles.section}>
+			<details className={styles.section} open={expanded || undefined}>
+				<summary>
+					Vulnerabilities
+					{advisories.length > 0 ? ` (${advisories.length})` : ""}
+				</summary>
+				{!packageId ? (
+					<p>Select a package node to see its vulnerability information.</p>
+				) : !audit ? (
+					<p>Vulnerability information was not recorded. Run analysis again.</p>
+				) : (
+					<>
+						<p>Checked: {audit.checkedAt}</p>
+						{audit.error && (
+							<p className={styles.warning}>Check incomplete: {audit.error}</p>
+						)}
+						{advisories.length === 0 ? (
+							<p>
+								{audit.error
+									? "Unknown: the vulnerability check did not complete reliably."
+									: "Unknown: no advisories were reported for this package. This does not mean it is safe."}
+							</p>
+						) : (
+							<>
+								<p>
+									A red node means at least one resolved version is affected,
+									not necessarily every version.
+								</p>
+								<ul>
+									{advisories.map((finding) => (
+										<li
+											key={JSON.stringify([
+												finding.projectPath,
+												finding.framework,
+												finding.version,
+												finding.advisory,
+											])}
+										>
+											<strong>{finding.severity}</strong> · {finding.version}
+											<br />
+											{finding.projectPath} · {finding.framework}
+											<br />
+											<a
+												href={finding.advisory}
+												target="_blank"
+												rel="noopener noreferrer"
+											>
+												View advisory
+											</a>
+										</li>
+									))}
+								</ul>
+							</>
+						)}
+						<p>
+							Source coverage and data freshness are not verified; NuGet may use
+							cached data.
+						</p>
+						{packageId && advisories.length > 0 && onPlanResolution && (
+							<button type="button" onClick={() => onPlanResolution(packageId)}>
+								Plan resolution
+							</button>
+						)}
+					</>
+				)}
+			</details>
+			<details className={styles.section} open={expanded || undefined}>
 				<summary>Usage evidence</summary>
 				{!node ? (
 					<p>Select a project or package node.</p>
@@ -67,7 +145,7 @@ export function DependencyDetails({
 					</ul>
 				)}
 			</details>
-			<details className={styles.section}>
+			<details className={styles.section} open={expanded || undefined}>
 				<summary>Why this package?</summary>
 				{!packageId ? (
 					<p>Select a package node to see its dependency paths.</p>

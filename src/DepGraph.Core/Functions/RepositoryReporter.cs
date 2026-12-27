@@ -84,6 +84,7 @@ public sealed class RepositoryReporter
             packageCount = packages.Count,
             workspaceWarnings = analysis.WorkspaceWarnings,
             analysisHealth = analysis.AnalysisHealth,
+            vulnerabilityAudit = SelectVulnerabilityAudit(analysis.VulnerabilityAudit, packageId),
             dependencyGraphs = SelectDependencyGraphs(analysis.DependencyGraphs, packageId),
             packages
         };
@@ -227,6 +228,7 @@ public sealed class RepositoryReporter
                 workspaceWarnings = analysis.WorkspaceWarnings ?? [],
                 workspaceWarningsAvailable = analysis.WorkspaceWarnings is not null,
                 analysisHealth = analysis.AnalysisHealth,
+                vulnerabilityAudit = SelectVulnerabilityAudit(analysis.VulnerabilityAudit, packageId),
                 dependencyGraphs = SelectDependencyGraphs(analysis.DependencyGraphs, packageId),
                 edges = graphEdges,
                 architectureEdges,
@@ -247,6 +249,12 @@ public sealed class RepositoryReporter
 
         return graphJson;
     }
+
+    private static NuGetVulnerabilityAudit? SelectVulnerabilityAudit(NuGetVulnerabilityAudit? audit, string? packageId) =>
+        audit is null || string.IsNullOrWhiteSpace(packageId)
+            ? audit
+            : audit with { Findings = audit.Findings.Where(finding =>
+                finding.PackageId.Equals(packageId, StringComparison.OrdinalIgnoreCase)).ToArray() };
 
     private static IReadOnlyList<DependencyGraph>? SelectDependencyGraphs(
         IReadOnlyList<DependencyGraph>? graphs, string? packageId)

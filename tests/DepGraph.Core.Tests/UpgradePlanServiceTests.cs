@@ -39,6 +39,33 @@ public sealed class UpgradePlanServiceTests
     }
 
     [Fact]
+    public void CreateContext_IncludesOnlySelectedPackageAdvisoriesAndAuditStatus()
+    {
+        var handler = new ModelHandler("{}");
+        using var client = new HttpClient(handler);
+        var analysis = new AnalysisDocument
+        {
+            Packages = [new PackageProfile("Child", "1.0", [], ["App"], [])],
+            VulnerabilityAudit = new NuGetVulnerabilityAudit(DateTimeOffset.UnixEpoch, 1,
+                [new("Child", "1.0", "App.csproj", "net10.0", "High", new Uri("https://example.test/child")),
+                 new("Other", "2.0", "Other.csproj", "net10.0", "Low", new Uri("https://example.test/other"))],
+                "A source was unavailable")
+        };
+        var service = new UpgradePlanService(analysis, new OllamaProvider(
+            new Uri("http://127.0.0.1:11434/v1/chat/completions"), "test", client));
+        var preview = service.CreateContext(new("child", "2.0"));
+
+        Assert.Equal(0, handler.RequestCount);
+        var status = Assert.Single(preview.Evidence, item => item.Kind == "vulnerability-audit-status");
+        Assert.Equal("A source was unavailable", status.Content.GetProperty("error").GetString());
+        var finding = Assert.Single(preview.Evidence, item => item.Kind == "vulnerability-advisory");
+        Assert.Equal("Child", finding.Content.GetProperty("packageId").GetString());
+        Assert.Contains("https://example.test/child", preview.ContextJson);
+        Assert.DoesNotContain("https://example.test/other", preview.ContextJson);
+        Assert.Contains("fixed versions", preview.Instructions);
+    }
+
+    [Fact]
     public async Task CreatePlan_RejectsStalePreviewAndUnknownEvidence()
     {
         var handler = new ModelHandler("""

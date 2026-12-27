@@ -96,6 +96,13 @@ public sealed class RepositoryAnalyzer
         PropagateProjectReferenceUsage(projectContexts, progress);
         progress?.Invoke("Building package profiles...");
         var packageProfiles = BuildPackageProfiles(projectContexts);
+        progress?.Invoke("Checking known vulnerabilities using configured NuGet audit sources...");
+        var (auditExitCode, auditOutput, auditError) = await RunDotnetAsync(
+            Path.GetDirectoryName(resolvedSolution)!, "package", "list", "--project", resolvedSolution,
+            "--vulnerable", "--include-transitive", "--format", "json", "--output-version", "1", "--no-restore");
+        var audit = NuGetVulnerabilityAudit.FromCommand(auditExitCode, auditOutput, auditError);
+        if (audit.Error is not null)
+            progress?.Invoke($"Vulnerability check incomplete: {audit.Error}");
         var nugetWhy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         progress?.Invoke($"Collecting NuGet dependency paths for {packageProfiles.Count} package(s)...");
         var packageNumber = 0;
@@ -107,7 +114,7 @@ public sealed class RepositoryAnalyzer
         var warnings = workspaceWarnings.ToArray();
         progress?.Invoke("Writing package knowledge and analysis report...");
         await WriteKnowledgeAsync(paths, resolvedSolution, projectContexts, packageProfiles, warnings,
-            new AnalysisHealth(projectOutcomes, restoreWarnings), nugetWhy);
+            new AnalysisHealth(projectOutcomes, restoreWarnings), nugetWhy, audit);
 
         return new AnalysisResult(
             projectContexts.Count,
@@ -427,56 +434,9 @@ public sealed class RepositoryAnalyzer
         IReadOnlyList<PackageProfile> packages,
         IReadOnlyList<string> workspaceWarnings,
         AnalysisHealth analysisHealth,
-        IReadOnlyDictionary<string, string> nugetWhy)
+        IReadOnlyDictionary<string, string> nugetWhy,
+        NuGetVulnerabilityAudit audit)
     {
-        foreach (var package in packages)
-        {
-            var packageDirectory = Path.Combine(paths.KnowledgeDirectory, package.PackageId);
-            Directory.CreateDirectory(packageDirectory);
-
-            await File.WriteAllTextAsync(
-                Path.Combine(packageDirectory, "profile.json"),
-                JsonSerializer.Serialize(package, JsonOptions));
-
-            var evidence = package.UsageHits
-                .Select(hit => $"- `{hit.ProjectName}/{hit.File}:{hit.Line}` — `{hit.Symbol}` ({hit.Confidence})")
-                .ToArray();
-            var whyOutput = FormatNugetWhyOutput(nugetWhy[package.PackageId]);
-
-            var skill = $"""
-# {package.PackageId}
-
-Package: `{package.PackageId}`
-Resolved version: `{package.ResolvedVersion}`
-
-## Direct projects
-
-{FormatList(package.DirectProjects)}
-
-## Transitive projects
-
-{FormatList(package.TransitiveProjects)}
-
-## Observed usage
-
-{(evidence.Length == 0 ? "No source-level usage was resolved." : string.Join(Environment.NewLine, evidence))}
-
-## NuGet why analysis
-
-Output of `dotnet nuget why` for this solution at analysis time. Dependency paths alone do not establish upgrade compatibility.
-
-{whyOutput}
-
-## Confidence
-
-Observations come from restored NuGet assets and Roslyn semantic analysis. Reflection and dynamic usage require additional review.
-""";
-
-            await File.WriteAllTextAsync(
-                Path.Combine(packageDirectory, "SKILL.md"),
-                skill);
-        }
-
         var analysis = new AnalysisDocument
         {
             SchemaVersion = AnalysisDocument.CurrentSchemaVersion,
@@ -503,10 +463,12 @@ Observations come from restored NuGet assets and Roslyn semantic analysis. Refle
             Packages = packages,
             WorkspaceWarnings = workspaceWarnings,
             AnalysisHealth = analysisHealth,
+            VulnerabilityAudit = audit,
             DependencyGraphs = contexts.SelectMany(context => context.Report.PackageIndex.DependencyGraphs).ToArray()
         };
 
         analysis.Validate();
+        await PackageKnowledgeWriter.WriteAsync(paths, analysis, nugetWhy, audit);
         await File.WriteAllTextAsync(
             Path.Combine(paths.ReportsDirectory, "analysis.json"),
             JsonSerializer.Serialize(analysis, JsonOptions));
@@ -526,9 +488,6 @@ Observations come from restored NuGet assets and Roslyn semantic analysis. Refle
         var fence = new string('`', Math.Max(3, longestRun + 1));
         return $"{fence}text\n{normalized}\n{fence}";
     }
-
-    private static string FormatList(IReadOnlyList<string> values) =>
-        values.Count == 0 ? "- None" : string.Join(Environment.NewLine, values.Select(value => $"- `{value}`"));
 
     private sealed class ProjectReport(
         string projectName,
