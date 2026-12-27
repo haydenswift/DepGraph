@@ -62,6 +62,7 @@ main[hidden] {
 	display: none;
 }
 .graph {
+	position: relative;
 	overflow: hidden;
 	min-height: 400px;
 }
@@ -97,11 +98,15 @@ aside code {
 	overflow-wrap: anywhere;
 }
 .legend {
+	position: absolute;
+	top: 0.75rem;
+	left: 0.75rem;
 	display: flex;
 	gap: 0.75rem;
 	flex-wrap: wrap;
 	color: #9ca3af;
 	font-size: 0.8rem;
+	pointer-events: none;
 }
 .package-link {
 	border: 0;

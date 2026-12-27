@@ -104,7 +104,8 @@ Failed analysis or restore leaves the previous report in place, so check the
 analysis timestamp. Restore warning capture is based on warning lines in
 `dotnet restore` output.
 
-The **Why this package?** report reconstructs dependency paths from each
+The **Dependencies** graph's **Why this package?** section reconstructs
+dependency paths for the selected package from each
 analyzed project's default `obj/project.assets.json`, retaining resolved
 versions and target frameworks/runtime identifiers. Project references can
 appear in paths. Missing assets, unresolved relationships, and skipped projects

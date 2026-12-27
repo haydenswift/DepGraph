@@ -19,8 +19,8 @@ Unless marked otherwise, items below are proposed.
   source evidence, and writes repository-local package profiles, `SKILL.md`
   files, and an analysis report.
 - The standalone HTML report has architecture and dependency views, search,
-  filtering, package drilldown, zoom, and draggable nodes. The Health Check and
-  Why this package? views report analysis completeness and dependency paths.
+  filtering, package drilldown, zoom, and draggable nodes. Health Check reports
+  analysis completeness; the Dependencies sidebar shows dependency paths.
   Its UI source is a TypeScript/React app embedded in the CLI.
 - Health Check (Analysis Health) shows outcomes for projects loaded by MSBuild,
   restore and workspace warnings, package-assets availability, and known
@@ -101,7 +101,7 @@ Unless marked otherwise, items below are proposed.
 
 - [x] Capture actual package-to-package dependency edges from restored assets.
       Explain **why a package is present** with one or more dependency paths.
-- [x] Add a Why this package? dashboard view with project/framework paths and
+- [x] Add Why this package? information with project/framework paths and
       warnings about incomplete analysis.
 - [ ] Show direct and transitive dependencies by project, framework, and resolved
       version, including multiple versions and version inconsistencies.
