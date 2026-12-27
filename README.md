@@ -2,10 +2,14 @@
 
 DepGraph is a local-first dependency intelligence CLI for repository-specific .NET/NuGet analysis.
 
+See [ROADMAP.md](ROADMAP.md) for planned capabilities and open decisions.
+
 The initial implementation separates the command-line experience from the reusable analysis engine:
 
 - `src/DepGraph.Cli` — command-line entry point and System.CommandLine definitions.
+- `src/DepGraph.Api` — local dashboard hosting, HTTP endpoints, and access checks.
 - `src/DepGraph.Core` — repository analysis, dependency graph, and knowledge-base logic.
+- `src/DepGraph.AI` — AI provider integration and evidence-based upgrade planning.
 - `src/DepGraph.Web` — TypeScript/React source for the offline HTML report.
 - `tests/DepGraph.Core.Tests` — unit tests for core behavior.
 - `spikes/roslyn-feasibility` — exploratory Roslyn and project-reference propagation prototypes.
@@ -17,15 +21,28 @@ dotnet build DepGraph.sln
 dotnet run --project src/DepGraph.Cli -- --help
 ```
 
-## Initial commands
+## Repository workflow
 
 ```bash
 depgraph init [--solution <path>]
-depgraph analyze [--solution <path>]
-depgraph report [--package <package-id>] [--format <text|json|html>]
+depgraph serve
 ```
 
 `init` creates the repository-local `.depgraph` configuration and knowledge directories.
+`serve` opens the local dashboard on **Analyse**, even before an analysis exists.
+Select **Run analysis** to restore and analyze the configured solution,
+update package knowledge and regenerate the offline HTML report. Progress and
+errors are shown in the dashboard; expand **Analysis output** to view progress.
+The dashboard refreshes when analysis completes. One analysis can run at a time
+per dashboard service. Keep the service running until analysis finishes. Only
+analyze trusted repositories:
+restore and project loading can execute build logic. Use `--no-open` to print
+the address without opening a browser, or `--repository <path>` to serve
+another initialized repository. AI configuration is optional and is only needed
+for AI planning.
+
+The existing `depgraph analyze` and `depgraph report` commands remain available
+for scripts and standalone use.
 
 `analyze` restores the resolved solution, discovers NuGet packages, extracts Roslyn source usage,
 adds evidence for resolved project-to-project call chains, and writes:
@@ -33,6 +50,17 @@ adds evidence for resolved project-to-project call chains, and writes:
 - `.depgraph/knowledge/<package-id>/profile.json`
 - `.depgraph/knowledge/<package-id>/SKILL.md`
 - `.depgraph/reports/analysis.json`
+
+Each generated `SKILL.md` includes the solution-wide `dotnet nuget why` output
+for that package, including available framework-specific dependency paths.
+Terminal colour codes and trailing padding are removed while retaining the
+dependency tree and project information.
+Analysis runs the command once per package, which can add time for large
+solutions. If the command fails or returns no output, analysis fails instead
+of writing incomplete knowledge or a new analysis report. Dependency paths
+alone do not establish whether an upgrade is compatible.
+The CLI prints analysis progress to standard error, including project and
+package counts, while the final summary remains on standard output.
 
 `report` reads the latest analysis report:
 
@@ -44,13 +72,78 @@ adds evidence for resolved project-to-project call chains, and writes:
 
 The HTML report is written to `.depgraph/reports/dependency-graph.html` in the
 target repository and can be opened directly, offline. Run `analyze` again to
-include project references in older reports.
+include project references, Analysis Health and package paths in older reports.
+
+### Report contract and completeness
+
+The analysis report follows the version 1 contract in
+[`analysis-report.schema.json`](src/DepGraph.Core/Models/analysis-report.schema.json).
+Unversioned reports with a `packages` array remain readable as legacy version 1;
+missing project lists and references are treated as unavailable. JSON report
+output labels these reports version 1. Null or unsupported versions and invalid
+required fields are rejected before generating a report. In addition to the
+schema, validation requires each usage record's package ID to match its parent
+package and dependency graph references to name recorded nodes (both
+case-insensitively).
+
+Analysis warnings are saved in the report and displayed in text, JSON, and HTML
+output; skipped projects or missing package assets can make results incomplete.
+These warnings do not guarantee that all sources of incompleteness are detected.
+Project-name collisions, framework-specific resolutions, and package-to-package
+dependency chains are not yet fully represented in the existing graph and
+package summaries.
+
+The **Analyse** view's Analysis Health Check shows project outcomes, whether each
+analyzed project's package-assets file was found, restore warnings, workspace
+warnings, and known limitations. Project counts cover only projects loaded by
+the MSBuild workspace; projects that failed to load may be absent. A present
+assets file or an empty warning list does not prove completeness; only the
+default `obj/project.assets.json` location is checked. Older reports
+without health data show it as not recorded; rerun `analyze` to collect it.
+Failed analysis or restore leaves the previous report in place, so check the
+analysis timestamp. Restore warning capture is based on warning lines in
+`dotnet restore` output.
+
+Drag the divider beside the **Dependencies** graph or the **Integrations**
+settings panel to resize it; the focused divider also supports the arrow, Home,
+and End keys.
+The **Why this package?** section reconstructs
+dependency paths for the selected package from each
+analyzed project's default `obj/project.assets.json`, retaining resolved
+versions and target frameworks/runtime identifiers. Project references can
+appear in paths. Missing assets, unresolved relationships, and skipped projects
+can make results incomplete; warnings are shown in the report. Path exploration
+is limited to 100 results, 40 dependency levels, or 50,000 search steps. Older
+analyses must be rerun to record path data. Paths describe restored dependencies,
+not runtime usage or upgrade compatibility.
 
 ### Developing the report UI
 
 The CLI embeds the prebuilt files in `src/DepGraph.Web/generated`, so users do
-not need Node.js to generate reports. After editing the web application, rebuild
-and commit those assets alongside the source:
+not need Node.js to generate reports.
+
+For live UI development, first install the web dependencies with `npm ci` in
+`src/DepGraph.Web`, and run `analyze` once in the target repository. Then, from
+the DepGraph root, run:
+
+```bash
+dotnet watch --project src/DepGraph.Cli --no-hot-reload run -- preview --repository "/path/to/analyzed/repository"
+```
+
+Open the printed `127.0.0.1` address. The preview listens only on localhost
+and reads `.depgraph/reports/analysis.json` once at startup; restart it to
+pick up a new analysis. CSS changes update without resetting the current view,
+while JavaScript or TypeScript changes reload the page. Build errors appear in
+the browser. The preview does not rerun analysis or write the standalone report
+or generated assets. Use `--port 0` after `preview` to choose an available port,
+or `--port <number>` to select one (the default is 5173). The CLI finds the
+web source in its checkout even when launched from another directory; use
+`--web-dir` to select a different source directory or if it cannot be found.
+Repository paths are relative to the current directory. Stop the preview with
+Ctrl+C.
+
+After editing the web application, rebuild and commit the production assets
+alongside the source:
 
 ```bash
 cd src/DepGraph.Web
@@ -63,4 +156,74 @@ npm test
 Node.js 22.12–22.x, 24.x, or 26+ is required for web development. Run
 `dotnet build` after rebuilding the assets to embed the updated UI.
 
-Classic `.sln` files are currently supported. `.slnx` needs conversion or project-based solution discovery in a later phase.
+### Local AI upgrade planning
+
+For read-only upgrade suggestions, install [Ollama](https://ollama.com/) and
+start its local server. Download a model, for example:
+
+```bash
+ollama pull qwen2.5-coder:7b
+```
+
+Start the dashboard in an initialized repository and open **Integrations**.
+Choose **Add connection**, enter the model and Ollama server URL (for example
+`http://127.0.0.1:11434`), then select **Test connection** and **Save and
+activate**. A name is optional; otherwise the card displays `Ollama - <model>`.
+Create multiple connections and select a card to activate it and edit its
+settings. The test only reads Ollama's model inventory: it checks reachability
+and whether the model is installed, but does not run inference or send analysis
+data. Changes take effect immediately. Select **Disable AI planning** to turn
+it off.
+
+Non-secret settings are stored in `.depgraph/integrations.db` in the analyzed
+repository and survive analysis runs and restarts. Add this file and its SQLite
+journal files to the target repository's ignore rules if they should not be
+committed. Do not enter credentials or API keys in the endpoint or model name;
+credential storage is not yet supported.
+
+Alternatively, start the dashboard from the DepGraph root with a temporary
+command-line configuration:
+
+```bash
+dotnet run --project src/DepGraph.Cli -- serve \
+  --repository "/path/to/analyzed/repository" --ai-provider ollama --model "qwen2.5-coder:7b"
+```
+
+When `--model` is supplied, its command-line configuration (including
+`--model-endpoint`) is initially active. If only `--model-endpoint` is supplied,
+it initially overrides the saved endpoint; an endpoint alone does not enable AI.
+Selecting or creating a connection in Integrations replaces command-line
+settings for the current session and saves the selected connection. Command-line
+options supplied on a subsequent start take effect again.
+
+Select **AI upgrade plan**. Choose a package and target version, review the
+complete request, then explicitly approve sending it to the local model.
+`ollama` is the default and currently the only available AI provider. The default endpoint is
+`http://127.0.0.1:11434/v1/chat/completions`; use `--model-endpoint` to select
+another OpenAI-compatible HTTP endpoint on `127.0.0.1`, and `--port 0` for an
+available dashboard port. DepGraph does not install Ollama, download a model,
+or start the model server. The provider accepts only loopback model endpoints
+and does not use a proxy or follow redirects. Model servers are trusted local
+programs and may have their own network and logging behavior.
+
+The context can include package names, project paths, source locations, symbols,
+dependency graphs and warnings. No source files are read for the request, but
+analysis warnings and symbols can contain sensitive text. Changing or disabling
+the active integration invalidates previously reviewed requests; already
+approved requests in progress may still finish.
+Only the shown request is sent, after approval. Evidence can be truncated and
+the preview identifies omissions. Plans are unverified suggestions: no
+target-version metadata is fetched, and no files, restores, builds or tests are
+changed or run. The model must support OpenAI-compatible chat completions and
+JSON-object responses. Analysis started in the dashboard refreshes the service when it completes.
+Restart the service after an analysis run externally via the CLI. The standalone
+HTML report remains offline and cannot generate a plan without the local service.
+
+The dashboard binds to `127.0.0.1` and uses origin and per-run token checks
+against browser cross-origin requests. Other programs or users with local
+access may still be able to access the service; use it only on a trusted host.
+Avoid putting secrets in analysis data. Stop it with Ctrl+C.
+
+Both `.sln` and `.slnx` solutions are supported. If the repository contains
+multiple solutions, select one with `depgraph analyze --solution path/to/solution.slnx`
+or configure it with `depgraph init --solution path/to/solution.slnx`.

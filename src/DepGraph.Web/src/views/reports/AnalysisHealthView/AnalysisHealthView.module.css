@@ -1,0 +1,67 @@
+.health {
+	max-width: 1200px;
+	margin: 0 auto;
+	padding: 1rem 1.25rem 3rem;
+}
+
+.section {
+	/* border-bottom: 1px solid rgba(255, 255, 255, 0.2); */
+	padding-bottom: 2rem;
+}
+
+.health p,
+.health li {
+	line-height: 1.5;
+}
+
+.summary {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 1rem;
+}
+
+.summary div {
+	background: #1f2937;
+	border: 1px solid #4b5563;
+	border-radius: 7px;
+	padding: 0.75rem;
+	min-width: 10rem;
+}
+
+.summary dt {
+	color: #9ca3af;
+	font-size: 0.85rem;
+}
+
+.summary dd {
+	margin: 0.4rem 0 0;
+	overflow-wrap: anywhere;
+}
+
+.searchBar {
+	margin-bottom: 0.5rem;
+}
+
+.table {
+	overflow-x: auto;
+	margin-top: 0.75rem;
+}
+
+.health table {
+	width: 100%;
+	border-collapse: collapse;
+	text-align: left;
+}
+
+.health th,
+.health td {
+	padding: 0.55rem;
+	border-bottom: 1px solid #4b5563;
+	overflow-wrap: anywhere;
+}
+
+.warnings {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	color: #ccc;
+}

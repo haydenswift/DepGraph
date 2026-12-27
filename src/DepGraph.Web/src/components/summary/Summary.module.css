@@ -1,0 +1,8 @@
+.summary {
+    padding: 1rem;
+}
+
+.warning {
+    white-space: pre-wrap;
+    color: #ccc;
+}

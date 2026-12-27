@@ -2,6 +2,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DepGraph.Core\DepGraph.Core.csproj" />
+    <ProjectReference Include="..\DepGraph.Api\DepGraph.Api.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DepGraph.Core.Tests" />
   </ItemGroup>
 
   <ItemGroup>

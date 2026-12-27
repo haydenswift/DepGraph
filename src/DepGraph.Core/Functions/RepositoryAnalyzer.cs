@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Build.Locator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -14,55 +16,71 @@ public sealed class RepositoryAnalyzer
     private static bool _locatorRegistered;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
+    public Task<AnalysisResult> AnalyzeAsync(
+        string rootDirectory,
+        string? solutionPath,
+        bool incremental) => AnalyzeAsync(rootDirectory, solutionPath, incremental, null);
+
     public async Task<AnalysisResult> AnalyzeAsync(
         string rootDirectory,
         string? solutionPath,
-        bool incremental)
+        bool incremental,
+        Action<string>? progress)
     {
+        progress?.Invoke("Locating solution...");
         var paths = DepGraphPaths.FromRepository(rootDirectory);
         DepGraphPaths.EnsureDirectories(paths);
 
         var resolvedSolution = ResolveSolutionPath(paths, solutionPath);
-        if (resolvedSolution.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new NotSupportedException(
-                "The current analyzer supports classic .sln files. " +
-                "Convert the solution with 'dotnet sln <solution>.slnx migrate' or provide a .sln path.");
-        }
-
-        await RestoreAsync(resolvedSolution);
+        progress?.Invoke($"Restoring solution: {Path.GetRelativePath(paths.RootDirectory, resolvedSolution)}");
+        var restoreWarnings = await RestoreAsync(resolvedSolution);
         EnsureMsBuildLocator();
 
+        progress?.Invoke("Loading solution and projects...");
         using var workspace = MSBuildWorkspace.Create();
-        var workspaceWarnings = new List<string>();
+        var workspaceWarnings = new ConcurrentQueue<string>();
         workspace.RegisterWorkspaceFailedHandler(
-            args => workspaceWarnings.Add(args.Diagnostic.Message));
+            args => workspaceWarnings.Enqueue(args.Diagnostic.Message));
 
         var solution = await workspace.OpenSolutionAsync(resolvedSolution);
         var projectContexts = new List<ProjectContext>();
+        var projectOutcomes = new List<ProjectAnalysisOutcome>();
+        var totalProjects = solution.ProjectIds.Count;
+        progress?.Invoke($"Loaded {totalProjects} project(s).");
+        var projectNumber = 0;
 
         foreach (var project in solution.Projects)
         {
+            progress?.Invoke($"Analyzing project {++projectNumber}/{totalProjects}: {project.Name}");
             if (project.FilePath is null)
             {
+                workspaceWarnings.Enqueue($"Skipped project '{project.Name}': no project file path was available.");
+                projectOutcomes.Add(new(project.Name, null, "skipped", "No project file path was available.", null));
                 continue;
             }
 
+            var relativePath = Path.GetRelativePath(paths.RootDirectory, project.FilePath);
             var compilation = await project.GetCompilationAsync();
             if (compilation is null)
             {
+                workspaceWarnings.Enqueue($"Skipped project '{project.Name}': compilation was unavailable.");
+                projectOutcomes.Add(new(project.Name, relativePath, "skipped", "Compilation was unavailable.", null));
                 continue;
             }
 
             var assetsPath = Path.Combine(Path.GetDirectoryName(project.FilePath)!, "obj", "project.assets.json");
-            var packageIndex = PackageAssetsIndex.Load(assetsPath);
+            var assetsPresent = File.Exists(assetsPath);
+            if (!assetsPresent)
+                workspaceWarnings.Enqueue($"Package assets are missing for project '{project.Name}': {assetsPath}");
+            var packageIndex = PackageAssetsIndex.Load(assetsPath, project.Name, relativePath);
             var projectDirectory = Path.GetDirectoryName(project.FilePath)!;
             
             var hits = await FindDirectUsageAsync(
                 project,
                 projectDirectory,
                 compilation,
-                packageIndex);
+                packageIndex,
+                progress);
 
             var report = new ProjectReport(
                 project.Name,
@@ -71,18 +89,33 @@ public sealed class RepositoryAnalyzer
                 hits);
 
             projectContexts.Add(new ProjectContext(project, compilation, report));
+            projectOutcomes.Add(new(project.Name, relativePath, "analyzed", null, assetsPresent));
         }
 
-        PropagateProjectReferenceUsage(projectContexts);
+        progress?.Invoke("Tracing project-reference usage...");
+        PropagateProjectReferenceUsage(projectContexts, progress);
+        progress?.Invoke("Building package profiles...");
         var packageProfiles = BuildPackageProfiles(projectContexts);
-        await WriteKnowledgeAsync(paths, resolvedSolution, projectContexts, packageProfiles, workspaceWarnings);
+        var nugetWhy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        progress?.Invoke($"Collecting NuGet dependency paths for {packageProfiles.Count} package(s)...");
+        var packageNumber = 0;
+        foreach (var package in packageProfiles)
+        {
+            progress?.Invoke($"NuGet why {++packageNumber}/{packageProfiles.Count}: {package.PackageId}");
+            nugetWhy.Add(package.PackageId, await RunNugetWhyAsync(resolvedSolution, package.PackageId));
+        }
+        var warnings = workspaceWarnings.ToArray();
+        progress?.Invoke("Writing package knowledge and analysis report...");
+        await WriteKnowledgeAsync(paths, resolvedSolution, projectContexts, packageProfiles, warnings,
+            new AnalysisHealth(projectOutcomes, restoreWarnings), nugetWhy);
 
         return new AnalysisResult(
             projectContexts.Count,
             packageProfiles.Count,
             packageProfiles,
-            workspaceWarnings,
-            resolvedSolution);
+            warnings,
+            resolvedSolution,
+            restoreWarnings);
     }
 
     public static string ResolveSolutionPath(DepGraphPaths paths, string? solutionPath)
@@ -113,7 +146,8 @@ public sealed class RepositoryAnalyzer
         }
 
         var slnFiles = Directory
-            .GetFiles(paths.RootDirectory, "*.sln", SearchOption.AllDirectories)
+            .EnumerateFiles(paths.RootDirectory, "*.sln", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(paths.RootDirectory, "*.slnx", SearchOption.AllDirectories))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}",
                 StringComparison.Ordinal))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}",
@@ -126,32 +160,26 @@ public sealed class RepositoryAnalyzer
         if (slnFiles.Length > 1)
         {
             throw new InvalidOperationException(
-                "Multiple .sln files were found. Specify one with --solution or run 'depgraph init --solution <path>'.");
+                "Multiple .sln or .slnx files were found. Specify one with --solution or run 'depgraph init --solution <path>'.");
         }
 
         throw new InvalidOperationException(
-            "No .sln file was found. Specify one with --solution or run 'depgraph init --solution <path>'.");
+            "No .sln or .slnx file was found. Specify one with --solution or run 'depgraph init --solution <path>'.");
     }
 
-    private static async Task RestoreAsync(string solutionPath)
+    private static async Task<IReadOnlyList<string>> RestoreAsync(string solutionPath)
     {
-        var process = Process.Start(new ProcessStartInfo
-        {
-            FileName = "dotnet",
-            ArgumentList = { "restore", solutionPath },
-            WorkingDirectory = Path.GetDirectoryName(solutionPath)!,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false
-        });
+        var (exitCode, output, error) = await RunDotnetAsync(
+            Path.GetDirectoryName(solutionPath)!, "restore", solutionPath);
+        if (exitCode != 0)
+            throw new InvalidOperationException($"dotnet restore failed:{Environment.NewLine}{output}{error}");
 
-        if (process is null)
-            throw new InvalidOperationException("Could not start dotnet restore.");
-
-        await process.WaitForExitAsync();
-        var error = await process.StandardError.ReadToEndAsync();
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"dotnet restore failed: {error}");
+        return (output + Environment.NewLine + error)
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(line => Regex.IsMatch(line, @"(?:^|:\s*)warning(?:\s+[^:\s]+)?\s*:",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
     }
 
     private static void EnsureMsBuildLocator()
@@ -166,13 +194,50 @@ public sealed class RepositoryAnalyzer
         }
     }
 
+    internal static async Task<string> RunNugetWhyAsync(string solutionPath, string packageId)
+    {
+        var (exitCode, output, error) = await RunDotnetAsync(
+            Path.GetDirectoryName(solutionPath)!, "nuget", "why", solutionPath, packageId);
+        if (exitCode != 0)
+            throw new InvalidOperationException(
+                $"dotnet nuget why failed for '{packageId}' (exit code {exitCode}):{Environment.NewLine}{output}{error}");
+        if (string.IsNullOrWhiteSpace(output))
+            throw new InvalidOperationException(
+                $"dotnet nuget why returned no output for '{packageId}'.{Environment.NewLine}{error}");
+
+        return string.IsNullOrWhiteSpace(error)
+            ? output
+            : $"{output.TrimEnd('\r', '\n')}{Environment.NewLine}{Environment.NewLine}Standard error:{Environment.NewLine}{error}";
+    }
+
+    private static async Task<(int ExitCode, string Output, string Error)> RunDotnetAsync(
+        string workingDirectory, params string[] arguments)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = "dotnet",
+            WorkingDirectory = workingDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        foreach (var argument in arguments)
+            startInfo.ArgumentList.Add(argument);
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException($"Could not start dotnet {string.Join(" ", arguments)}.");
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorTask = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return (process.ExitCode, await outputTask, await errorTask);
+    }
+
     private static async Task<List<UsageHit>> FindDirectUsageAsync(
-        Project project,
-        string projectDirectory,
-        Compilation compilation,
-        PackageAssetsIndex packageIndex)
+        Project project, string projectDirectory, Compilation compilation,
+        PackageAssetsIndex packageIndex, Action<string>? progress)
     {
         var hits = new List<UsageHit>();
+        var filesScanned = 0;
 
         foreach (var tree in compilation.SyntaxTrees)
         {
@@ -220,6 +285,9 @@ public sealed class RepositoryAnalyzer
                         packageIndex.DirectPackages.Contains(package)));
                 }
             }
+            filesScanned++;
+            if (filesScanned % 25 == 0)
+                progress?.Invoke($"  Analyzed {filesScanned} source file(s) in {project.Name}.");
         }
 
         return hits
@@ -227,10 +295,13 @@ public sealed class RepositoryAnalyzer
             .ToList();
     }
 
-    private static void PropagateProjectReferenceUsage(List<ProjectContext> contexts)
+    private static void PropagateProjectReferenceUsage(List<ProjectContext> contexts, Action<string>? progress)
     {
+        var projectNumber = 0;
         foreach (var caller in contexts)
         {
+            progress?.Invoke($"Tracing project references {++projectNumber}/{contexts.Count}: {caller.Project.Name}");
+            var filesScanned = 0;
             foreach (var tree in caller.Compilation.SyntaxTrees)
             {
                 var semanticModel = caller.Compilation.GetSemanticModel(tree);
@@ -264,6 +335,9 @@ public sealed class RepositoryAnalyzer
                             false));
                     }
                 }
+                filesScanned++;
+                if (filesScanned % 25 == 0)
+                    progress?.Invoke($"  Traced {filesScanned} source file(s) in {caller.Project.Name}.");
             }
 
             caller.Report.Hits = caller.Report.Hits
@@ -351,7 +425,9 @@ public sealed class RepositoryAnalyzer
         string solutionPath,
         List<ProjectContext> contexts,
         IReadOnlyList<PackageProfile> packages,
-        IReadOnlyList<string> workspaceWarnings)
+        IReadOnlyList<string> workspaceWarnings,
+        AnalysisHealth analysisHealth,
+        IReadOnlyDictionary<string, string> nugetWhy)
     {
         foreach (var package in packages)
         {
@@ -365,6 +441,7 @@ public sealed class RepositoryAnalyzer
             var evidence = package.UsageHits
                 .Select(hit => $"- `{hit.ProjectName}/{hit.File}:{hit.Line}` — `{hit.Symbol}` ({hit.Confidence})")
                 .ToArray();
+            var whyOutput = FormatNugetWhyOutput(nugetWhy[package.PackageId]);
 
             var skill = $"""
 # {package.PackageId}
@@ -384,6 +461,12 @@ Resolved version: `{package.ResolvedVersion}`
 
 {(evidence.Length == 0 ? "No source-level usage was resolved." : string.Join(Environment.NewLine, evidence))}
 
+## NuGet why analysis
+
+Output of `dotnet nuget why` for this solution at analysis time. Dependency paths alone do not establish upgrade compatibility.
+
+{whyOutput}
+
 ## Confidence
 
 Observations come from restored NuGet assets and Roslyn semantic analysis. Reflection and dynamic usage require additional review.
@@ -394,16 +477,16 @@ Observations come from restored NuGet assets and Roslyn semantic analysis. Refle
                 skill);
         }
 
-        var analysis = new
+        var analysis = new AnalysisDocument
         {
-            schemaVersion = 1,
-            solution = Path.GetRelativePath(paths.RootDirectory, solutionPath),
-            analyzedAt = DateTimeOffset.UtcNow,
-            projectCount = contexts.Count,
-            packageCount = packages.Count,
-            projects = contexts.Select(context => context.Project.Name)
-                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase),
-            projectReferences = contexts
+            SchemaVersion = AnalysisDocument.CurrentSchemaVersion,
+            Solution = Path.GetRelativePath(paths.RootDirectory, solutionPath),
+            AnalyzedAt = DateTimeOffset.UtcNow,
+            ProjectCount = contexts.Count,
+            PackageCount = packages.Count,
+            Projects = contexts.Select(context => context.Project.Name)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray(),
+            ProjectReferences = contexts
                 .SelectMany(context => context.Project.ProjectReferences
                     .Select(reference =>
                     {
@@ -413,17 +496,35 @@ Observations come from restored NuGet assets and Roslyn semantic analysis. Refle
                             ? null
                             : new ProjectReference(context.Project.Name, target.Project.Name);
                     }))
-                .Where(reference => reference is not null)
+                .OfType<ProjectReference>()
                 .Distinct()
-                .OrderBy(reference => reference!.SourceProject, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(reference => reference!.TargetProject, StringComparer.OrdinalIgnoreCase),
-            packages,
-            workspaceWarnings
+                .OrderBy(reference => reference.SourceProject, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(reference => reference.TargetProject, StringComparer.OrdinalIgnoreCase).ToArray(),
+            Packages = packages,
+            WorkspaceWarnings = workspaceWarnings,
+            AnalysisHealth = analysisHealth,
+            DependencyGraphs = contexts.SelectMany(context => context.Report.PackageIndex.DependencyGraphs).ToArray()
         };
 
+        analysis.Validate();
         await File.WriteAllTextAsync(
             Path.Combine(paths.ReportsDirectory, "analysis.json"),
             JsonSerializer.Serialize(analysis, JsonOptions));
+    }
+
+    internal static string FormatNugetWhyOutput(string output)
+    {
+        var plainText = Regex.Replace(output, @"\x1B\[[0-?]*[ -/]*[@-~]", "");
+        var lines = plainText.ReplaceLineEndings("\n")
+            .Split('\n')
+            .Select(line => line.TrimEnd(' ', '\t'));
+        var normalized = string.Join("\n", lines).TrimEnd('\n');
+        var longestRun = Regex.Matches(normalized, "`+")
+            .Select(match => match.Length)
+            .DefaultIfEmpty()
+            .Max();
+        var fence = new string('`', Math.Max(3, longestRun + 1));
+        return $"{fence}text\n{normalized}\n{fence}";
     }
 
     private static string FormatList(IReadOnlyList<string> values) =>

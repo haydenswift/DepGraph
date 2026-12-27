@@ -81,6 +81,61 @@ public sealed class RepositoryReporterTests
         }
     }
 
+    [Theory]
+    [InlineData("text")]
+    [InlineData("json")]
+    [InlineData("html")]
+    public async Task GenerateAsync_RejectsInvalidReportWithoutOverwritingHtml(string format)
+    {
+        var repository = Directory.CreateTempSubdirectory("depgraph-report-invalid");
+        try
+        {
+            var reportDirectory = Path.Combine(repository.FullName, ".depgraph", "reports");
+            Directory.CreateDirectory(reportDirectory);
+            File.WriteAllText(Path.Combine(reportDirectory, "analysis.json"), """{"schemaVersion":2,"packages":[]}""");
+            var htmlPath = Path.Combine(reportDirectory, "dependency-graph.html");
+            File.WriteAllText(htmlPath, "existing report");
+
+            var error = await Assert.ThrowsAsync<JsonException>(() =>
+                new RepositoryReporter().GenerateAsync(repository.FullName, null, format));
+
+            Assert.Contains("Unsupported", error.Message);
+            Assert.Equal("existing report", File.ReadAllText(htmlPath));
+        }
+        finally
+        {
+            repository.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task GenerateAsync_PreservesWarningsAndUpgradesLegacyJsonVersion()
+    {
+        var repository = Directory.CreateTempSubdirectory("depgraph-report-legacy");
+        try
+        {
+            var reportDirectory = Path.Combine(repository.FullName, ".depgraph", "reports");
+            Directory.CreateDirectory(reportDirectory);
+            File.WriteAllText(Path.Combine(reportDirectory, "analysis.json"),
+                """{"solution":"Legacy.sln","packages":[],"workspaceWarnings":["Missing assets"]}""");
+            var reporter = new RepositoryReporter();
+
+            var text = await reporter.GenerateAsync(repository.FullName, null, "text");
+            var json = await reporter.GenerateAsync(repository.FullName, null, "json");
+            var htmlPath = await reporter.GenerateAsync(repository.FullName, null, "html");
+
+            Assert.Contains("Warning: Missing assets", text);
+            var parsed = AnalysisDocument.Parse(System.Text.Encoding.UTF8.GetBytes(json));
+            Assert.Equal(1, parsed.SchemaVersion);
+            Assert.Contains("Missing assets", parsed.WorkspaceWarnings!);
+            Assert.Contains("Missing assets", File.ReadAllText(htmlPath));
+        }
+        finally
+        {
+            repository.Delete(recursive: true);
+        }
+    }
+
     private static void WriteAnalysis(string repository)
     {
         var reportDirectory = Path.Combine(repository, ".depgraph", "reports");

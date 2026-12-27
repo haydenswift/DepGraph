@@ -23,12 +23,17 @@ internal sealed class AnalyzeCommand : Command
         var rootDirectory = Directory.GetCurrentDirectory();
         var solution = parseResult.GetValue(_solutionOption);
         var result = await new RepositoryAnalyzer()
-            .AnalyzeAsync(rootDirectory, solution, incremental: false);
+            .AnalyzeAsync(
+                rootDirectory, solution, incremental: false,
+                progress: message => Console.Error.WriteLine(message));
 
         Console.WriteLine(
             $"Analyzed {result.ProjectCount} project(s) and found {result.PackageCount} package(s).");
         Console.WriteLine(
             $"Knowledge written to {Path.Combine(rootDirectory, ".depgraph", "knowledge")}");
+
+        foreach (var warning in (result.RestoreWarnings ?? []).Concat(result.WorkspaceWarnings))
+            Console.Error.WriteLine($"Warning: {warning}");
 
         foreach (var package in result.Packages.Take(20))
         {

@@ -1,0 +1,123 @@
+@baseUrl = http://127.0.0.1:5180
+@token = paste-token-from-dashboard-meta
+@previewId = paste-preview-id-from-context-response
+@connectionId = paste-connection-id
+
+### Dashboard
+GET {{baseUrl}}/
+
+### OpenAPI
+GET {{baseUrl}}/openapi/v1.json
+
+### Start analysis
+POST {{baseUrl}}/api/analysis
+Origin: {{baseUrl}}
+X-DepGraph-Token: {{token}}
+
+### Analysis progress
+GET {{baseUrl}}/api/analysis
+Origin: {{baseUrl}}
+X-DepGraph-Token: {{token}}
+
+### Saved and active Ollama settings
+GET {{baseUrl}}/api/integrations/ollama
+X-DepGraph-Token: {{token}}
+
+### List saved connections and the effective configuration
+GET {{baseUrl}}/api/integrations
+X-DepGraph-Token: {{token}}
+
+### Create and activate a connection
+POST {{baseUrl}}/api/integrations
+Origin: {{baseUrl}}
+X-DepGraph-Token: {{token}}
+Content-Type: application/json
+
+{
+  "type": "ollama",
+  "name": null,
+  "model": "qwen2.5-coder:7b",
+  "endpoint": "http://127.0.0.1:11434"
+}
+
+### Get a connection (404 for an unknown ID)
+GET {{baseUrl}}/api/integrations/{{connectionId}}
+X-DepGraph-Token: {{token}}
+
+### Update a connection
+PUT {{baseUrl}}/api/integrations/{{connectionId}}
+Origin: {{baseUrl}}
+X-DepGraph-Token: {{token}}
+Content-Type: application/json
+
+{
+  "type": "ollama",
+  "name": "Local coding model",
+  "model": "qwen2.5-coder:7b",
+  "endpoint": "http://127.0.0.1:11434"
+}
+
+### Activate a saved connection
+PUT {{baseUrl}}/api/integrations/{{connectionId}}/activation
+Origin: {{baseUrl}}
+X-DepGraph-Token: {{token}}
+
+### Disable AI planning
+DELETE {{baseUrl}}/api/integrations/active
+Origin: {{baseUrl}}
+X-DepGraph-Token: {{token}}
+
+### Test a model inventory without sending analysis data or running inference
+POST {{baseUrl}}/api/integrations/ollama/test
+Origin: {{baseUrl}}
+X-DepGraph-Token: {{token}}
+Content-Type: application/json
+
+{
+  "enabled": true,
+  "model": "qwen2.5-coder:7b",
+  "endpoint": "http://127.0.0.1:11434"
+}
+
+### Save or disable (set enabled to false) Ollama
+PUT {{baseUrl}}/api/integrations/ollama
+Origin: {{baseUrl}}
+X-DepGraph-Token: {{token}}
+Content-Type: application/json
+
+{
+  "enabled": true,
+  "model": "qwen2.5-coder:7b",
+  "endpoint": "http://127.0.0.1:11434"
+}
+
+### Review the exact model request (use a package present in the analysis)
+POST {{baseUrl}}/api/upgrade-context
+Origin: {{baseUrl}}
+X-DepGraph-Token: {{token}}
+Content-Type: application/json
+
+{
+  "packageId": "Newtonsoft.Json",
+  "targetVersion": "14.0.0"
+}
+
+### Generate using the reviewed context
+POST {{baseUrl}}/api/upgrade-plan
+Origin: {{baseUrl}}
+X-DepGraph-Token: {{token}}
+Content-Type: application/json
+
+{
+  "previewId": "{{previewId}}"
+}
+
+### Rejected request without the dashboard token
+POST {{baseUrl}}/api/upgrade-context
+Origin: {{baseUrl}}
+Content-Type: application/json
+
+{
+  "packageId": "Newtonsoft.Json",
+  "targetVersion": "14.0.0"
+}

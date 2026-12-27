@@ -10,22 +10,12 @@
 body {
 	margin: 0;
 }
-header {
-	display: flex;
-	justify-content: space-between;
-	gap: 1rem;
-	padding: 1rem 1.25rem;
-	border-bottom: 1px solid #4b5563;
-}
 h1 {
 	margin: 0;
 	font-size: 1.15rem;
 }
-.meta {
-	color: #9ca3af;
-	font-size: 0.85rem;
-	text-align: right;
-}
+
+
 .toolbar {
 	display: flex;
 	align-items: center;
@@ -59,14 +49,6 @@ input[type="search"] {
 .stats {
 	margin-left: auto;
 }
-.tabs {
-	display: flex;
-	gap: 0.25rem;
-}
-.tabs .active {
-	background: #38bdf8;
-	color: #111827;
-}
 .notice {
 	padding: 0.7rem 1.25rem;
 	background: #713f12;
@@ -76,7 +58,28 @@ main {
 	grid-template-columns: minmax(0, 1fr) 340px;
 	height: calc(100vh - 116px);
 }
+main[hidden] {
+	display: none;
+}
+.resizable-graph {
+	grid-template-columns: minmax(0, 1fr) 4px var(--sidebar-width);
+}
+.sidebar-resizer {
+	width: 4px;
+	height: 100%;
+	margin: 0;
+	border: 0;
+	background: #374151;
+	cursor: col-resize;
+	touch-action: none;
+}
+.sidebar-resizer:hover,
+.sidebar-resizer:focus-visible {
+	background: #2e3a4b;
+	outline: none;
+}
 .graph {
+	position: relative;
 	overflow: hidden;
 	min-height: 400px;
 }
@@ -112,11 +115,15 @@ aside code {
 	overflow-wrap: anywhere;
 }
 .legend {
+	position: absolute;
+	top: 0.75rem;
+	left: 0.75rem;
 	display: flex;
 	gap: 0.75rem;
 	flex-wrap: wrap;
 	color: #9ca3af;
 	font-size: 0.8rem;
+	pointer-events: none;
 }
 .package-link {
 	border: 0;
@@ -156,14 +163,29 @@ aside code {
 .node.package rect {
 	fill: #a78bfa;
 }
-.node text {
-	fill: #111827;
+.node-content {
+	width: 100%;
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	padding: 5px 1rem;
+	color: #111827;
 	font-size: 12px;
 	font-weight: 700;
 	pointer-events: none;
 }
+.node-label {
+	max-width: 100%;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	line-height: 16px;
+}
 .node .subtitle {
 	font-size: 9px;
+	line-height: 12px;
 }
 .node.selected rect,
 .node:focus rect {
@@ -176,6 +198,12 @@ aside code {
 		grid-template-columns: 1fr;
 		grid-template-rows: minmax(420px, 65vh) auto;
 		height: auto;
+	}
+	.resizable-graph {
+		grid-template-columns: 1fr;
+	}
+	.sidebar-resizer {
+		display: none;
 	}
 	aside {
 		border-left: 0;
