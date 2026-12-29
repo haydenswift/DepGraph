@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "analysis": {
+    "analyzedAt": "2026-01-02T03:04:05Z",
+    "scope": ".",
+    "producers": [{ "id": "python", "name": "Example Python analyzer", "version": null }]
+  },
+  "projects": {
+    "status": "partial",
+    "items": [{ "id": "python-app", "name": "app", "path": "pyproject.toml", "language": "python", "producerId": "python" }]
+  },
+  "projectReferences": { "status": "unavailable", "items": [] },
+  "packages": {
+    "status": "partial",
+    "items": [
+      {
+        "id": "pypi:example-package",
+        "ecosystem": "pypi",
+        "name": "example-package",
+        "resolutions": {
+          "status": "partial",
+          "items": [{ "projectId": "python-app", "target": null, "version": null, "relationship": "unknown", "producerId": "python" }]
+        },
+        "usage": { "status": "unavailable", "items": [] }
+      }
+    ]
+  },
+  "dependencyGraphs": { "status": "unavailable", "items": [] },
+  "diagnostics": [
+    { "severity": "warning", "message": "Dependency resolution was not available.", "projectId": "python-app", "producerId": "python" }
+  ]
+}

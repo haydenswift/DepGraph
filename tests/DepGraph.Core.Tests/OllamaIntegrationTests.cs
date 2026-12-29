@@ -96,14 +96,8 @@ public sealed class OllamaIntegrationTests
                 Assert.Equal("second", state.RootElement.GetProperty("active").GetProperty("model").GetString());
                 Assert.False(state.RootElement.GetProperty("commandLineOverride").GetBoolean());
 
-                using var preview = await client.PostAsJsonAsync("/api/upgrade-context",
-                    new { packageId = "Example.Package", targetVersion = "2.0" });
-                using var previewJson = JsonDocument.Parse(await preview.Content.ReadAsStringAsync());
-                var previewId = previewJson.RootElement.GetProperty("previewId").GetString();
                 using var activated = await client.PutAsync($"/api/integrations/{firstId}/activation", null);
                 Assert.Equal(HttpStatusCode.OK, activated.StatusCode);
-                using var stale = await client.PostAsJsonAsync("/api/upgrade-plan", new { previewId });
-                Assert.Equal(HttpStatusCode.BadRequest, stale.StatusCode);
 
                 using var updated = await client.PutAsJsonAsync($"/api/integrations/{firstId}",
                     new { type = "ollama", name = "Custom", model = "updated", endpoint = "http://127.0.0.1:11434" });
@@ -184,13 +178,12 @@ public sealed class OllamaIntegrationTests
     }
 
     [Fact]
-    public async Task Settings_PersistRestartInvalidatePreviewsAndDisable()
+    public async Task Settings_PersistRestartAndDisable()
     {
         var repository = Directory.CreateTempSubdirectory("depgraph-integration-");
         try
         {
             Directory.CreateDirectory(Path.Combine(repository.FullName, ".depgraph"));
-            string previewId;
             await using (var server = await DashboardServer.StartAsync(repository.FullName, Analysis, null, DefaultEndpoint, 0))
             using (var client = await AuthorizedClientAsync(server))
             {
@@ -222,15 +215,13 @@ public sealed class OllamaIntegrationTests
 
                 using var preview = await client.PostAsJsonAsync("/api/upgrade-context",
                     new { packageId = "Example.Package", targetVersion = "2.0" });
-                Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
-                using var previewJson = JsonDocument.Parse(await preview.Content.ReadAsStringAsync());
-                previewId = previewJson.RootElement.GetProperty("previewId").GetString()!;
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, preview.StatusCode);
 
                 using var changed = await client.PutAsJsonAsync("/api/integrations/ollama",
                     new { enabled = true, model = "two", endpoint = DefaultEndpoint.ToString() });
                 Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
-                using var stale = await client.PostAsJsonAsync("/api/upgrade-plan", new { previewId });
-                Assert.Equal(HttpStatusCode.BadRequest, stale.StatusCode);
+                using var plan = await client.PostAsJsonAsync("/api/upgrade-plan", new { previewId = "example" });
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, plan.StatusCode);
             }
 
             await using (var server = await DashboardServer.StartAsync(repository.FullName, Analysis, null, DefaultEndpoint, 0))
@@ -334,7 +325,7 @@ public sealed class OllamaIntegrationTests
             Assert.Equal(overrideEndpoint.ToString(), savedJson.RootElement.GetProperty("active").GetProperty("endpoint").GetString());
             using var preview = await client.PostAsJsonAsync("/api/upgrade-context",
                 new { packageId = "Example.Package", targetVersion = "2.0" });
-            Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, preview.StatusCode);
             using var disabled = await client.PutAsJsonAsync("/api/integrations/ollama",
                 new { enabled = false, model = "saved-model", endpoint = DefaultEndpoint.ToString() });
             using var disabledJson = JsonDocument.Parse(await disabled.Content.ReadAsStringAsync());

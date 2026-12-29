@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { GraphNode, GraphReport } from "../../../model";
 import styles from "./DependenciesReport.module.css";
 import { findPackagePaths } from "./paths";
@@ -46,6 +46,63 @@ export function DependencyDetails({
 	const skipped = report.analysisHealth?.projectOutcomes.some(
 		(project) => project.status === "skipped",
 	);
+	const [downloading, setDownloading] = useState(false);
+	const [downloadError, setDownloadError] = useState("");
+
+	async function downloadBundle() {
+		if (!packageId) return;
+		const token = document
+			.querySelector('meta[name="depgraph-token"]')
+			?.getAttribute("content");
+		if (!token) {
+			setDownloadError("Start `depgraph serve` to download package context.");
+			return;
+		}
+		setDownloading(true);
+		setDownloadError("");
+		try {
+			const response = await fetch("/api/upgrade-bundle", {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+					"X-DepGraph-Token": token,
+				},
+				body: JSON.stringify({ packageId }),
+			});
+			if (!response.ok) {
+				const result: unknown = response.headers
+					.get("content-type")
+					?.includes("json")
+					? await response.json()
+					: null;
+				throw new Error(
+					typeof result === "object" &&
+						result !== null &&
+						"detail" in result &&
+						typeof result.detail === "string"
+						? result.detail
+						: `Could not download package context (HTTP ${response.status}).`,
+				);
+			}
+			const blob = await response.blob();
+			const url = URL.createObjectURL(blob);
+			const link = document.createElement("a");
+			link.href = url;
+			link.download = `${packageId}-ai-context.zip`;
+			document.body.append(link);
+			link.click();
+			link.remove();
+			window.setTimeout(() => URL.revokeObjectURL(url), 0);
+		} catch (cause) {
+			setDownloadError(
+				cause instanceof Error
+					? cause.message
+					: "Could not download package context.",
+			);
+		} finally {
+			setDownloading(false);
+		}
+	}
 
 	return (
 		<div className={styles.details}>
@@ -53,6 +110,23 @@ export function DependencyDetails({
 			<p>
 				{node ? `${node.type} node` : "Select a node to inspect its evidence."}
 			</p>
+			{packageId && (
+				<section className={styles.section} aria-label="AI handoff">
+					<button type="button" disabled={downloading} onClick={downloadBundle}>
+						{downloading ? "Preparing bundle…" : "Download AI context bundle"}
+					</button>
+					<p>
+						Includes this package’s generated skill and Markdown references, not
+						source files. Paths, symbols, and warnings may be sensitive; review
+						before sharing.
+					</p>
+					{downloadError && (
+						<p className={styles.warning} role="alert">
+							{downloadError}
+						</p>
+					)}
+				</section>
+			)}
 			<details className={styles.section} open={expanded || undefined}>
 				<summary>
 					Vulnerabilities

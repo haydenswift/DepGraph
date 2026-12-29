@@ -1,6 +1,5 @@
 using System.Net;
 using System.Security.Cryptography;
-using DepGraph.AI;
 using DepGraph.Api.Analysis;
 using DepGraph.Api.Integrations;
 using DepGraph.Api.Upgrade;
@@ -36,9 +35,6 @@ public sealed class DashboardServer : IAsyncDisposable
         var commandLine = model is null && !endpointOverride ? null
             : new OllamaCommandLineOverride(model?.Trim(), OllamaIntegrationService.Validate(
                 new UpdateOllamaIntegrationRequest(true, model ?? "placeholder", endpoint.ToString())).Endpoint);
-        var activeConnection = saved.Connections.FirstOrDefault(item => item.Id == saved.ActiveId);
-        var effective = OllamaIntegrationService.Resolve(activeConnection is null ? null
-            : new OllamaSettings(true, activeConnection.Model, activeConnection.Endpoint), commandLine);
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
         {
             Args = [],
@@ -58,13 +54,9 @@ public sealed class DashboardServer : IAsyncDisposable
             {
                 Timeout = TimeSpan.FromMinutes(2)
             });
-        builder.Services.AddSingleton(services =>
-            new DashboardState(analysis, effective is { Enabled: true }
-                ? new OllamaProvider(new Uri(effective.Endpoint), effective.Model, services.GetRequiredService<HttpClient>())
-                : null));
+        builder.Services.AddSingleton(new DashboardState(repository, analysis));
         builder.Services.AddSingleton<IOllamaIntegrationService>(services =>
-            new OllamaIntegrationService(store, services.GetRequiredService<DashboardState>(),
-                services.GetRequiredService<HttpClient>(), saved, commandLine));
+            new OllamaIntegrationService(store, services.GetRequiredService<HttpClient>(), saved, commandLine));
         builder.Services.AddSingleton(services => new AnalysisCoordinator(
             repository, services.GetRequiredService<DashboardState>(),
             services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<AnalysisCoordinator>>()));

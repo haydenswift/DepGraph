@@ -44,6 +44,10 @@ public sealed class AnalysisDocument
     [JsonPropertyName("vulnerabilityAudit")]
     public NuGetVulnerabilityAudit? VulnerabilityAudit { get; init; }
 
+    [JsonPropertyName("packageContextAvailable")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PackageContextAvailable { get; init; }
+
     public static AnalysisDocument Parse(ReadOnlySpan<byte> json)
     {
         using var root = JsonDocument.Parse(json.ToArray());

@@ -23,6 +23,7 @@
       }
     },
     "packages": { "type": "array", "items": { "$ref": "#/$defs/package" } },
+    "packageContextAvailable": { "type": ["boolean", "null"] },
     "vulnerabilityAudit": {
       "type": ["object", "null"],
       "required": ["CheckedAt", "SourceCount", "Findings", "Error"],

@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using DepGraph.AI;
 
 namespace DepGraph.Api.Integrations;
 
@@ -42,7 +41,7 @@ internal interface IOllamaIntegrationService
 }
 
 internal sealed class OllamaIntegrationService(
-    IIntegrationStore store, DashboardState dashboard, HttpClient client,
+    IIntegrationStore store, HttpClient client,
     IntegrationState initial, OllamaCommandLineOverride? commandLine) : IOllamaIntegrationService
 {
     private readonly object _sync = new();
@@ -170,10 +169,6 @@ internal sealed class OllamaIntegrationService(
     private async Task CommitAsync(
         IntegrationState next, OllamaCommandLineOverride? nextCommandLine, CancellationToken cancellationToken)
     {
-        var effective = Resolve(ActiveSettings(next), nextCommandLine);
-        var provider = effective is { Enabled: true }
-            ? new OllamaProvider(new Uri(effective.Endpoint), effective.Model, client)
-            : null;
         IntegrationState persisted;
         try
         {
@@ -183,21 +178,11 @@ internal sealed class OllamaIntegrationService(
         {
             var latest = await store.LoadAsync(cancellationToken);
             lock (_sync)
-            {
-                var previous = Resolve(ActiveSettings(_state), _commandLine);
-                var current = Resolve(ActiveSettings(latest), _commandLine);
-                if (previous != current)
-                    dashboard.SetProvider(current is { Enabled: true }
-                        ? new OllamaProvider(new Uri(current.Endpoint), current.Model, client)
-                        : null);
                 _state = latest;
-            }
             throw;
         }
         lock (_sync)
         {
-            if (Resolve(ActiveSettings(_state), _commandLine) != effective)
-                dashboard.SetProvider(provider);
             _state = persisted;
             _commandLine = nextCommandLine;
         }

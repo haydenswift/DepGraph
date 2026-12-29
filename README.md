@@ -1,5 +1,10 @@
 # DepGraph
 
+> **Architecture reset:** C# analysis produces initial package skills and a
+> limited report. The Python MCP project and rich investigations are still
+> scaffolds. Except for the current analysis section below, workflow
+> descriptions are historical; some legacy integration tests remain skipped.
+
 DepGraph is a local-first dependency intelligence CLI for repository-specific .NET/NuGet analysis.
 
 See [ROADMAP.md](ROADMAP.md) for planned capabilities and open decisions.
@@ -9,7 +14,7 @@ The initial implementation separates the command-line experience from the reusab
 - `src/DepGraph.Cli` — command-line entry point and System.CommandLine definitions.
 - `src/DepGraph.Api` — local dashboard hosting, HTTP endpoints, and access checks.
 - `src/DepGraph.Core` — repository analysis, dependency graph, and knowledge-base logic.
-- `src/DepGraph.AI` — AI provider integration and evidence-based upgrade planning.
+- `src/DepGraph.Mcp` — scaffold for a Python package-context MCP server.
 - `src/DepGraph.Web` — TypeScript/React source for the offline HTML report.
 - `tests/DepGraph.Core.Tests` — unit tests for core behavior.
 - `spikes/roslyn-feasibility` — exploratory Roslyn and project-reference propagation prototypes.
@@ -21,7 +26,40 @@ dotnet build DepGraph.sln
 dotnet run --project src/DepGraph.Cli -- --help
 ```
 
-## Repository workflow
+## Current C# analysis
+
+Run `depgraph analyze` from the target repository, optionally specifying
+`--solution <path>` for a `.sln` or `.slnx` file. Analysis automatically runs
+`dotnet restore` and loads projects through MSBuild; only analyze trusted
+repositories, since these operations can execute build logic and use
+configured package sources.
+
+The analyzer records C# projects and references, resolved NuGet packages by
+project and target, and directly resolved source-symbol usage. The shared
+evidence format is currently returned in memory and is not written to a file.
+For each package, the orchestrator writes
+`.depgraph/knowledge/<ecosystem>/<package>/SKILL.md` and a legacy-compatible
+`.depgraph/reports/analysis.json`. Skills include recorded versions, usage,
+available relationships and limitations. Vulnerabilities, advisories, shipping
+evidence, remediation and compatibility searches are labeled placeholders for
+future MCP tools; they perform no lookups. Full context bundles are not generated.
+
+Output components use lowercase for ecosystems and NuGet package names.
+Other package names preserve case by percent-encoding uppercase UTF-8 bytes.
+Characters outside lowercase ASCII letters, digits, `-`, `_`, and `.` are
+percent-encoded, as are trailing dots and the first character of reserved
+Windows device names. Existing unmarked files and symbolic links are rejected;
+old non-namespaced skills are not migrated. Destinations are checked before
+writing, but an I/O failure during publication may leave some skills updated.
+
+Usage is limited to the loaded compilation and does not establish the target
+framework for each usage or cover dynamic usage, other target compilations or
+project-call chains. The legacy report collapses versions and targets. Warnings
+identify known incomplete work; absence of a warning does not prove completeness.
+Dependency-path graph collection, vulnerability auditing and latest-version
+lookups are not implemented in the new pipeline.
+
+## Previous repository workflow (historical)
 
 ```bash
 depgraph init [--solution <path>]
@@ -83,6 +121,25 @@ reported advisory; select a package to inspect its affected versions and links.
 Other packages are not necessarily safe. Run analysis again to add advisory
 data to reports generated before this feature.
 
+Latest-stable-version lookup is **disabled by default**. To enable it, add
+`"latestStableLookup": true` to the existing `.depgraph/config.json` file.
+On the next analysis, DepGraph queries enabled package sources from the NuGet
+configuration effective at the solution directory, respecting package source
+mapping. Package IDs are disclosed to the permitted sources. Authenticated
+feeds may require additional credential-provider setup. Project-specific NuGet
+configurations below the solution directory are not checked.
+
+Each package skill reports the latest listed stable version **per source** and
+the lookup time. Its package-details summary reports multiple resolved versions
+when the project/target graphs disagree; the individual versions follow below.
+NuGet may use its HTTP metadata cache (up to one hour); source
+metadata itself may be stale. Missing, unmapped, inaccessible or timed-out
+sources are reported as unknown, not as evidence that no newer version exists.
+The result does not establish a safe fix, framework compatibility or a
+recommended upgrade. Set the option to `false` to disable these lookups.
+`depgraph init` rewrites `.depgraph/config.json`, so reapply the option after
+reinitializing.
+
 Select **Plan resolution** on an affected package to open a read-only workspace
 with its advisories, observed usage, dependency paths and suggested investigation
 steps. Fixed versions are not supplied by the NuGet check; consult the linked
@@ -90,6 +147,14 @@ advisories. An optional proposed version can be passed to the AI upgrade planner
 which includes recorded advisory evidence in the request preview. No files are
 modified, no verification commands are run, and no model request is sent until
 the existing explicit approval step.
+
+Select **Download AI context bundle** on any package in the dependency graph to
+download a ZIP containing its generated `SKILL.md`, Markdown references, and a
+repository-investigation handoff prompt. The bundle is prepared locally and is
+not sent to an AI provider. It excludes source files, `profile.json`, and the
+full analysis report; paths, symbols, warnings, and other evidence may still
+contain sensitive information, so review it before sharing with an integrated
+AI assistant.
 
 Analysis runs `dotnet nuget why` once per package, which can add time for large
 solutions. If the command fails or returns no output, analysis fails instead
@@ -109,6 +174,22 @@ package counts, while the final summary remains on standard output.
 The HTML report is written to `.depgraph/reports/dependency-graph.html` in the
 target repository and can be opened directly, offline. Run `analyze` again to
 include project references, Analysis Health and package paths in older reports.
+
+### Analysis evidence contract
+
+The [static analysis evidence contract](src/DepGraph.Core/Models/analysis-evidence.md)
+defines the versioned format intended for the future Python context generator.
+It is not the existing dashboard report. The C# analyzer returns evidence in
+memory; the MCP tool does not consume it yet.
+
+### Analysis and skill generation code
+
+The new analysis entry point is [`RepositoryAnalyzer`](src/DepGraph.Core/Functions/Analyze/RepositoryAnalyzer.cs).
+It delegates to the C# source analyzer and calls the
+[`PackageSkillWriter`](src/DepGraph.Core/Functions/Knowledge/PackageSkillWriter.cs)
+scaffold with the shared evidence and each package. Python and TypeScript
+analyzer stubs are present but are not yet selectable. The previous skill
+generation implementation has been removed.
 
 ### Report contract and completeness
 
@@ -193,6 +274,10 @@ Node.js 22.12–22.x, 24.x, or 26+ is required for web development. Run
 `dotnet build` after rebuilding the assets to embed the updated UI.
 
 ### Local AI upgrade planning
+
+**Historical:** The AI provider and upgrade-planning service have been removed.
+The dashboard retains saved integration settings, but planning endpoints return
+unavailable and do not send analysis to a model.
 
 For read-only upgrade suggestions, install [Ollama](https://ollama.com/) and
 start its local server. Download a model, for example:

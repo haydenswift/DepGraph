@@ -2,6 +2,8 @@ namespace DepGraph.Core.Tests;
 
 public sealed class DepGraphPathsTests
 {
+    private static readonly ISolutionLocator Locator = new CSharpSolutionLocator();
+
     [Fact]
     public void FromRepository_PutsStateUnderRepository()
     {
@@ -29,7 +31,7 @@ public sealed class DepGraphPathsTests
             File.WriteAllText(solutionPath, "");
 
             var paths = DepGraphPaths.FromRepository(repository.FullName);
-            var resolved = RepositoryAnalyzer.ResolveSolutionPath(paths, null);
+            var resolved = Locator.ResolveSolutionPath(paths, null);
 
             Assert.Equal(solutionPath, resolved);
         }
@@ -50,7 +52,7 @@ public sealed class DepGraphPathsTests
             var outputDirectory = Directory.CreateDirectory(Path.Combine(repository.FullName, "bin"));
             File.WriteAllText(Path.Combine(outputDirectory.FullName, "Other.sln"), "");
 
-            var result = RepositoryAnalyzer.ResolveSolutionPath(DepGraphPaths.FromRepository(repository.FullName), null);
+            var result = Locator.ResolveSolutionPath(DepGraphPaths.FromRepository(repository.FullName), null);
 
             Assert.Equal(solution, result);
         }
@@ -71,13 +73,13 @@ public sealed class DepGraphPathsTests
             File.WriteAllText(slnx, "");
             var paths = DepGraphPaths.FromRepository(repository.FullName);
 
-            var error = Assert.Throws<InvalidOperationException>(() => RepositoryAnalyzer.ResolveSolutionPath(paths, null));
+            var error = Assert.Throws<InvalidOperationException>(() => Locator.ResolveSolutionPath(paths, null));
             Assert.Contains(".slnx", error.Message);
-            Assert.Equal(slnx, RepositoryAnalyzer.ResolveSolutionPath(paths, "Example.slnx"));
+            Assert.Equal(slnx, Locator.ResolveSolutionPath(paths, "Example.slnx"));
 
             Directory.CreateDirectory(paths.StateDirectory);
             File.WriteAllText(Path.Combine(paths.StateDirectory, "config.json"), """{"solution":"Example.slnx"}""");
-            Assert.Equal(slnx, RepositoryAnalyzer.ResolveSolutionPath(paths, null));
+            Assert.Equal(slnx, Locator.ResolveSolutionPath(paths, null));
         }
         finally
         {

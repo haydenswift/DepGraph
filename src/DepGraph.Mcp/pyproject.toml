@@ -1,0 +1,5 @@
+[project]
+name = "depgraph-mcp"
+version = "0.1.0"
+description = "Future MCP server for DepGraph package context"
+requires-python = ">=3.10"

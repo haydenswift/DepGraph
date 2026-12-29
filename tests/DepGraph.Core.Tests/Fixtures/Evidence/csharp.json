@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "analysis": {
+    "analyzedAt": "2026-01-02T03:04:05Z",
+    "scope": "Example.sln",
+    "producers": [
+      { "id": "roslyn", "name": "DepGraph C# analyzer", "version": "1.0" },
+      { "id": "nuget", "name": "NuGet assets", "version": null }
+    ]
+  },
+  "projects": {
+    "status": "complete",
+    "items": [
+      { "id": "src/App/App.csproj", "name": "App", "path": "src/App/App.csproj", "language": "csharp", "producerId": "roslyn" }
+    ]
+  },
+  "projectReferences": { "status": "complete", "items": [] },
+  "packages": {
+    "status": "complete",
+    "items": [
+      {
+        "id": "nuget:Example.Package",
+        "ecosystem": "nuget",
+        "name": "Example.Package",
+        "resolutions": {
+          "status": "complete",
+          "items": [
+            { "projectId": "src/App/App.csproj", "target": "net10.0", "version": "1.0.0", "relationship": "direct", "producerId": "nuget" }
+          ]
+        },
+        "usage": {
+          "status": "partial",
+          "items": [
+            { "projectId": "src/App/App.csproj", "target": "net10.0", "file": "src/App/Program.cs", "line": 12, "symbol": "Example.Client", "kind": "resolved-symbol", "interpretation": "observed", "confidence": "high", "producerId": "roslyn" }
+          ]
+        }
+      }
+    ]
+  },
+  "dependencyGraphs": {
+    "status": "complete",
+    "items": [
+      {
+        "projectId": "src/App/App.csproj",
+        "target": "net10.0",
+        "producerId": "nuget",
+        "nodes": [
+          { "id": "app", "kind": "project", "projectId": "src/App/App.csproj" },
+          { "id": "example-1", "kind": "package", "packageId": "nuget:Example.Package", "version": "1.0.0" }
+        ],
+        "roots": ["app"],
+        "edges": [{ "source": "app", "target": "example-1" }]
+      }
+    ]
+  },
+  "diagnostics": [
+    { "severity": "warning", "message": "Dynamic usage cannot be fully resolved.", "projectId": "src/App/App.csproj", "producerId": "roslyn" }
+  ]
+}
