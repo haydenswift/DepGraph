@@ -8,4 +8,8 @@
 *.log
 **/node_modules/
 src/DepGraph.Web/dist/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
 

@@ -1,0 +1,22 @@
+.label {
+    font-size: 0.8rem;
+    padding-bottom: 0.25rem;;
+}
+
+.textarea { 
+    margin-bottom: 0.5rem;
+}
+
+.previewHeader {
+	display: flex;
+	justify-content: flex-end;
+	margin-top: 0.5rem;
+}
+
+.closeButton {
+	padding: 0.1rem 0.4rem;
+	font-size: 1.2rem;
+	line-height: 1;
+    font-weight: 300;
+    border: none;
+}

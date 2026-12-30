@@ -13,11 +13,25 @@
     <PackageReference Include="System.CommandLine" Version="3.0.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="..\DepGraph.Mcp\pyproject.toml" LogicalName="DepGraph.Mcp.pyproject.toml" />
+    <EmbeddedResource Include="..\DepGraph.Mcp\depgraph_mcp\*.py" LogicalName="DepGraph.Mcp.depgraph_mcp.%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>depgraph</ToolCommandName>
+    <PackageId>DepGraph.Cli</PackageId>
+    <Version>0.1.0-beta.1</Version>
+    <Authors>DepGraph contributors</Authors>
+    <Description>Local-first dependency analysis and investigation for .NET repositories.</Description>
+    <PackageProjectUrl>https://github.com/haydenswift/DepGraph</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/haydenswift/DepGraph.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
 </Project>

@@ -30,15 +30,24 @@ public sealed class RepositoryAnalyzer
         var paths = DepGraphPaths.FromRepository(rootDirectory);
         var evidence = await _sourceAnalyzer.AnalyzeAsync(paths.RootDirectory, solutionPath, progress);
         PackageSkillWriter.ValidateEvidence(evidence);
-        var report = LegacyReportBuilder.Build(evidence, paths.RootDirectory);
+        progress?.Invoke("Checking resolved NuGet packages against the local OSV dataset...");
+        var audit = await OsvAuditCollector.CheckAsync(paths.RootDirectory, evidence);
+        if (audit.Error is not null)
+            progress?.Invoke($"Local OSV check incomplete: {audit.Error}");
+        var report = LegacyReportBuilder.Build(evidence, paths.RootDirectory, audit);
         var skillWriter = new PackageSkillWriter();
         var destinations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var solutions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var package in evidence.Packages.Items)
         {
             var destination = await skillWriter.ValidateDestinationAsync(paths, package);
             if (!destinations.Add(destination))
                 throw new InvalidDataException($"Multiple packages map to the same skill path: {destination}");
+            var solution = await skillWriter.ValidateSolutionDestinationAsync(paths, package.Ecosystem);
+            solutions.TryAdd(solution, package.Ecosystem);
         }
+        foreach (var ecosystem in solutions.Values)
+            await skillWriter.WriteValidatedSolutionAsync(paths, evidence, ecosystem);
         foreach (var package in evidence.Packages.Items)
         {
             await skillWriter.WriteValidatedAsync(paths, evidence, package);

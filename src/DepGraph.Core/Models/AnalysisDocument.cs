@@ -81,6 +81,7 @@ public sealed class AnalysisDocument
         if (VulnerabilityAudit is { } audit &&
             (audit.CheckedAt == default || audit.SourceCount < 0 ||
              (audit.Error is not null && string.IsNullOrWhiteSpace(audit.Error)) ||
+             (audit.Source is not null && string.IsNullOrWhiteSpace(audit.Source)) ||
              audit.Findings is null || audit.Findings.Any(finding =>
                  finding is null || string.IsNullOrWhiteSpace(finding.PackageId) ||
                  string.IsNullOrWhiteSpace(finding.Version) || string.IsNullOrWhiteSpace(finding.ProjectPath) ||

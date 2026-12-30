@@ -1,1 +1,1 @@
-"""Scaffold for the future DepGraph MCP server."""
+"""Local MCP tools for DepGraph."""

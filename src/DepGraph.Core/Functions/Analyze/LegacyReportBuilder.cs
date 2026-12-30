@@ -2,7 +2,7 @@ namespace DepGraph.Core;
 
 internal static class LegacyReportBuilder
 {
-    internal static AnalysisDocument Build(AnalysisEvidence evidence, string rootDirectory)
+    internal static AnalysisDocument Build(AnalysisEvidence evidence, string rootDirectory, NuGetVulnerabilityAudit? audit = null)
     {
         var duplicateNames = evidence.Projects.Items.GroupBy(project => project.Name, StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1)
@@ -13,7 +13,7 @@ internal static class LegacyReportBuilder
 
         var warnings = evidence.Diagnostics.Where(item => item.Severity is "warning" or "error")
             .Select(item => item.Message).ToList();
-        warnings.Add("The legacy report collapses package versions and target-specific relationships. Dependency paths, vulnerability audit and full context bundles are not available.");
+        warnings.Add("The legacy report collapses package versions and target-specific relationships. Dependency paths are not included in this report, and full context bundles are not available.");
         if (duplicateNames.Count > 0)
             warnings.Add("Projects with duplicate names are identified by their repository-relative paths.");
 
@@ -60,6 +60,7 @@ internal static class LegacyReportBuilder
                 .Select(reference => new ProjectReference(projectNames[reference.SourceProjectId], projectNames[reference.TargetProjectId]))
                 .Distinct().ToArray(),
             Packages = packages,
+            VulnerabilityAudit = audit,
             WorkspaceWarnings = warnings.Distinct(StringComparer.Ordinal).ToArray(),
             PackageContextAvailable = false
         };

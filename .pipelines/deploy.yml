@@ -1,0 +1,119 @@
+trigger:
+  branches:
+    exclude:
+      - '*'
+  tags:
+    include:
+      - 'v*'
+
+pr: none
+
+stages:
+  - stage: Build
+    displayName: Build and verify package
+    jobs:
+      - job: Package
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: UseDotNet@2
+            inputs:
+              packageType: sdk
+              version: 10.0.x
+          - task: UseNode@1
+            inputs:
+              version: 22.x
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: '3.13'
+          - bash: |
+              set -euo pipefail
+              if [[ "$BUILD_SOURCEBRANCH" == refs/tags/* ]]; then
+                tag="${BUILD_SOURCEBRANCH#refs/tags/}"
+                if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
+                  echo "Release tags must look like v0.1.0 or v0.1.0-beta.1." >&2
+                  exit 1
+                fi
+                version="${tag#v}"
+              else
+                version="0.0.0-ci.$BUILD_BUILDID"
+              fi
+              echo "Building package version $version"
+              echo "##vso[task.setvariable variable=packageVersion]$version"
+            displayName: Determine package version
+          - bash: |
+              set -euo pipefail
+              npm ci
+              npm test
+              npm run build
+            workingDirectory: src/DepGraph.Web
+            displayName: Test and build dashboard
+          - bash: |
+              set -euo pipefail
+              python -m venv "$AGENT_TEMPDIRECTORY/mcp-tests"
+              "$AGENT_TEMPDIRECTORY/mcp-tests/bin/python" -m pip install ./src/DepGraph.Mcp
+              "$AGENT_TEMPDIRECTORY/mcp-tests/bin/python" -m unittest discover -s src/DepGraph.Mcp/tests
+            displayName: Test MCP server
+          - task: DotNetCoreCLI@2
+            displayName: Test .NET projects
+            inputs:
+              command: test
+              projects: tests/DepGraph.Core.Tests/DepGraph.Core.Tests.csproj
+              arguments: --configuration Release
+          - bash: |
+              set -euo pipefail
+              dotnet pack src/DepGraph.Cli/DepGraph.Cli.csproj \
+                --configuration Release \
+                -p:Version="$PACKAGE_VERSION" \
+                --output "$BUILD_ARTIFACTSTAGINGDIRECTORY/nuget"
+              NUGET_PACKAGES="$AGENT_TEMPDIRECTORY/nuget-package-cache" dotnet tool install DepGraph.Cli \
+                --tool-path "$AGENT_TEMPDIRECTORY/depgraph-tool" \
+                --source "$BUILD_ARTIFACTSTAGINGDIRECTORY/nuget" \
+                --version "$PACKAGE_VERSION"
+              python .pipelines/smoke_test.py "$AGENT_TEMPDIRECTORY/depgraph-tool/depgraph"
+            env:
+              PACKAGE_VERSION: $(packageVersion)
+            displayName: Pack and smoke-test installed tool
+          - publish: $(Build.ArtifactStagingDirectory)/nuget
+            artifact: nuget
+            displayName: Publish tested package artifact
+
+  - stage: Release
+    displayName: Publish to nuget.org
+    dependsOn: Build
+    condition: and(succeeded(), startsWith(variables['Build.SourceBranch'], 'refs/tags/v'))
+    jobs:
+      - job: ApproveRelease
+        displayName: Approve tested release
+        pool: server
+        timeoutInMinutes: 4320
+        steps:
+          - task: ManualValidation@1
+            timeoutInMinutes: 1440
+            inputs:
+              notifyUsers: ''
+              instructions: Review the version tag, build results and package artifact before publishing to nuget.org.
+              onTimeout: reject
+      - deployment: Publish
+        dependsOn: ApproveRelease
+        environment: nuget-org
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: none
+                - download: current
+                  artifact: nuget
+                - task: UseDotNet@2
+                  inputs:
+                    packageType: sdk
+                    version: 10.0.x
+                - task: DotNetCoreCLI@2
+                  displayName: Push tested package to nuget.org
+                  inputs:
+                    command: push
+                    packagesToPush: '$(Pipeline.Workspace)/nuget/*.nupkg'
+                    nuGetFeedType: external
+                    publishFeedCredentials: nuget-org

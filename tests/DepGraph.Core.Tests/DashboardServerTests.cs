@@ -10,6 +10,37 @@ namespace DepGraph.Core.Tests;
 public sealed class DashboardServerTests
 {
     [Fact]
+    public async Task Server_ProtectsPrivacySettingsAndBlocksUnapprovedRefresh()
+    {
+        var repository = Directory.CreateTempSubdirectory("depgraph-privacy-dashboard-");
+        try
+        {
+            await using var server = await DashboardServer.StartAsync(
+                repository.FullName, null, null, new Uri("http://127.0.0.1:11434"), 0);
+            using var client = new HttpClient(new HttpClientHandler { UseProxy = false })
+            {
+                BaseAddress = new Uri(server.Address)
+            };
+            var html = await client.GetStringAsync("/");
+            var token = Regex.Match(html, "<meta name=\"depgraph-token\" content=\"([^\"]+)\">").Groups[1].Value;
+            client.DefaultRequestHeaders.Add("Origin", server.Address);
+            using var unauthorized = await client.GetAsync("/api/privacy");
+            Assert.Equal(HttpStatusCode.Forbidden, unauthorized.StatusCode);
+            client.DefaultRequestHeaders.Add("X-DepGraph-Token", token);
+            using var blocked = await client.PostAsync("/api/privacy/osv/refresh", null);
+            Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
+            Assert.Contains("disabled", await blocked.Content.ReadAsStringAsync());
+            using var saved = await client.PutAsJsonAsync("/api/privacy",
+                new { osvLookupEnabled = false, osvDownloadEnabled = false });
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            using var status = JsonDocument.Parse(await client.GetStringAsync("/api/privacy"));
+            Assert.False(status.RootElement.GetProperty("settings").GetProperty("osvLookupEnabled").GetBoolean());
+            Assert.False(status.RootElement.GetProperty("datasetAvailable").GetBoolean());
+        }
+        finally { repository.Delete(recursive: true); }
+    }
+
+    [Fact]
     public async Task Server_ServesDashboardAndProtectsUpgradeEndpoints()
     {
         var analysis = new AnalysisDocument

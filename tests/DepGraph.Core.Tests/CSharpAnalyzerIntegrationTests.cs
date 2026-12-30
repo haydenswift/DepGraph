@@ -19,6 +19,7 @@ public sealed class CSharpAnalyzerIntegrationTests
         {
             var root = repository.FullName;
             CreateRepository(root, extension);
+            await DotnetCommand.RestoreAsync(Path.Combine(root, "src", "Library", "Library.csproj"));
             var progress = new List<string>();
             var evidence = await new CSharpAnalyzer().AnalyzeAsync(root, null, progress.Add);
 
@@ -45,8 +46,10 @@ public sealed class CSharpAnalyzerIntegrationTests
 
             var parent = Assert.Single(evidence.Packages.Items, package => package.Name == "depgraph.parent");
             Assert.Contains(parent.Resolutions.Items, resolution =>
-                resolution.ProjectId == "src/App/App.csproj" && resolution.Version == "1.0.0" &&
+                resolution.ProjectId == "src/Library/Library.csproj" && resolution.Version == "1.0.0" &&
                 resolution.Target == "net10.0" && resolution.Relationship == "direct");
+            Assert.Contains(parent.Resolutions.Items, resolution =>
+                resolution.ProjectId == "src/App/App.csproj" && resolution.Relationship == "transitive");
             var child = Assert.Single(evidence.Packages.Items, package => package.Name == "depgraph.child");
             Assert.Contains(child.Resolutions.Items, resolution =>
                 resolution.ProjectId == "src/App/App.csproj" && resolution.Version == "1.0.0" &&
@@ -56,7 +59,12 @@ public sealed class CSharpAnalyzerIntegrationTests
                 usage.Symbol!.Contains("Widget", StringComparison.Ordinal) &&
                 usage.Kind == "resolved-symbol" && usage.Target is null);
             Assert.DoesNotContain("private-value", evidence.ToJson());
-            Assert.Equal("unavailable", evidence.DependencyGraphs.Status);
+            Assert.Equal("complete", evidence.DependencyGraphs.Status);
+            var appGraph = Assert.Single(evidence.DependencyGraphs.Items, graph =>
+                graph.ProjectId == "src/App/App.csproj" && graph.Target == "net10.0");
+            var libraryNode = Assert.Single(appGraph.Nodes.OfType<EvidenceProjectNode>(), node => node.ProjectId == "src/Library/Library.csproj");
+            Assert.Contains(libraryNode.Id, appGraph.Roots);
+            Assert.Contains(appGraph.Nodes.OfType<EvidencePackageNode>(), node => node.PackageId == child.Id);
             Assert.Contains(progress, message => message.StartsWith("Restoring solution:", StringComparison.Ordinal));
 
             var reportDirectory = Directory.CreateDirectory(Path.Combine(root, ".depgraph", "reports"));
@@ -91,8 +99,12 @@ public sealed class CSharpAnalyzerIntegrationTests
             var skill = await File.ReadAllTextAsync(Path.Combine(root, ".depgraph", "knowledge", "nuget", "depgraph.child", "SKILL.md"));
             Assert.Contains("1.0.0", skill);
             Assert.Contains("Widget", skill);
+            Assert.Contains("One controlling direct reference: package `depgraph.parent`", skill);
+            Assert.Contains("One controlling direct reference: project `Library` (`src/Library/Library.csproj`)", skill);
+            Assert.Contains("Shortest recorded path: project `App` (`src/App/App.csproj`) -> project `Library` (`src/Library/Library.csproj`)", skill);
+            Assert.Contains("package `depgraph.parent` (`nuget:depgraph.parent`), version: `1.0.0` -> package `depgraph.child`", skill);
             Assert.DoesNotContain("private-value", skill);
-            Assert.Contains("lookup_package_vulnerabilities", skill);
+            Assert.Contains("lookup_osv_advisories", skill);
             Assert.Equal("user content", await File.ReadAllTextAsync(existingSkill));
             var generatedReport = await File.ReadAllTextAsync(reportPath);
             Assert.NotEqual(previousReport, generatedReport);
@@ -137,11 +149,11 @@ public sealed class CSharpAnalyzerIntegrationTests
             """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup><TargetFramework>net10.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup>
-              <ItemGroup><PackageReference Include="depgraph.parent" Version="1.0.0" /><ProjectReference Include="../Library/Library.csproj" /></ItemGroup>
+              <ItemGroup><ProjectReference Include="../Library/Library.csproj" /></ItemGroup>
             </Project>
             """);
         File.WriteAllText(Path.Combine(library.FullName, "Library.csproj"),
-            """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup></Project>""");
+            """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup><PackageReference Include="depgraph.parent" Version="1.0.0" /></ItemGroup></Project>""");
         File.WriteAllText(Path.Combine(app.FullName, "Program.cs"),
             """public class App { public Example.Child.Widget Value = new(); public string Text = "depgraph.child private-value"; }""");
         File.WriteAllText(Path.Combine(library.FullName, "Library.cs"), "public class Library { }");

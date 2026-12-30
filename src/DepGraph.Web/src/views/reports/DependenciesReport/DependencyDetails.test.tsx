@@ -84,7 +84,8 @@ it("shows selected package usage, paths, and completeness warnings", () => {
 	const html = render(packageNode);
 	expect(html).toContain("<summary>Usage evidence</summary>");
 	expect(html).toContain("<summary>Why this package?</summary>");
-	expect(html).toContain("Download AI context bundle");
+	expect(html).not.toContain("Download AI context bundle");
+	expect(html).not.toContain("Investigate with Copilot");
 	expect(html).toContain("App.cs:12");
 	expect(html).not.toContain("Other.cs");
 	expect(html).toContain("src/App.csproj");
@@ -172,52 +173,7 @@ it("shows matching advisory details and explains aggregate package versions", ()
 	expect(html).not.toContain("https://example.test/other");
 	expect(html).toContain("not necessarily every version");
 	expect(html).toContain("Source coverage and data freshness are not verified");
-});
-
-it("offers resolution only for a package with recorded findings", () => {
-	const audit = {
-		checkedAt: "2026-01-01T00:00:00Z",
-		sourceCount: 1,
-		error: null,
-		findings: [
-			{
-				packageId: "A",
-				version: "1",
-				projectPath: "App.csproj",
-				framework: "net10.0",
-				severity: "High",
-				advisory: "https://example.test/a",
-			},
-		],
-	};
-	const data = { ...report, vulnerabilityAudit: audit };
-	expect(
-		renderToStaticMarkup(
-			<DependencyDetails
-				node={packageNode}
-				report={data}
-				onPlanResolution={() => {}}
-			/>,
-		),
-	).toContain("Plan resolution");
-	expect(
-		renderToStaticMarkup(
-			<DependencyDetails
-				node={projectNode}
-				report={data}
-				onPlanResolution={() => {}}
-			/>,
-		),
-	).not.toContain("Plan resolution");
-	expect(
-		renderToStaticMarkup(
-			<DependencyDetails
-				node={packageNode}
-				report={report}
-				onPlanResolution={() => {}}
-			/>,
-		),
-	).not.toContain("Plan resolution");
+	expect(html).toContain("Investigate with Copilot");
 });
 
 it("does not describe absent or empty audit data as safe", () => {

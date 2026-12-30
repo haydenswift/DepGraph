@@ -73,6 +73,8 @@ export interface VulnerabilityAudit {
 	sourceCount: number;
 	findings: VulnerabilityFinding[];
 	error: string | null;
+	source?: string | null;
+	datasetUpdatedAt?: string | null;
 }
 
 export interface GraphReport {
@@ -230,6 +232,11 @@ function isVulnerabilityAudit(value: unknown): value is VulnerabilityAudit {
 		typeof value.sourceCount !== "number" ||
 		!Number.isInteger(value.sourceCount) ||
 		value.sourceCount < 0 ||
+		(value.source != null &&
+			(typeof value.source !== "string" || !value.source.trim())) ||
+		(value.datasetUpdatedAt != null &&
+			(typeof value.datasetUpdatedAt !== "string" ||
+				!Number.isFinite(Date.parse(value.datasetUpdatedAt)))) ||
 		(value.error !== null &&
 			(typeof value.error !== "string" || !value.error.trim())) ||
 		!Array.isArray(value.findings)

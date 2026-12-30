@@ -35,7 +35,7 @@ it("offers the first analysis from the health view header", () => {
 	const html = renderDashboard(false);
 	expect(html).toContain('aria-pressed="true">Analyse');
 	expect(html).toMatch(
-		/<header[^>]*><h2 id="health-title">Analysis Health Check<\/h2><button[^>]*>Run analysis<\/button><\/header>/,
+		/<header[^>]*><h2 id="health-title">Health Check<\/h2><button[^>]*>Run analysis<\/button><\/header>/,
 	);
 	expect(html).toContain("<main hidden=");
 });
@@ -43,7 +43,7 @@ it("offers the first analysis from the health view header", () => {
 it("shows the recorded health report on Analyse", () => {
 	const html = renderDashboard(true);
 	expect(html).toContain("Run analysis again");
-	expect(html).toContain("Analysis Health Check");
+	expect(html).toContain("Health Check");
 	expect(html).toContain("Example.sln");
 	expect(html).toContain("<main hidden=");
 });
@@ -51,7 +51,7 @@ it("shows the recorded health report on Analyse", () => {
 it("explains how to run analysis when viewing an offline report", () => {
 	vi.stubGlobal("document", { querySelector: () => null });
 	const html = renderToStaticMarkup(<App report={report} />);
-	expect(html).toContain("Analysis Health Check");
+	expect(html).toContain("Health Check");
 	expect(html).toContain("open the local dashboard");
 	expect(html).not.toMatch(/<button[^>]*>Run analysis/);
 });

@@ -1,0 +1,62 @@
+[
+  {
+    "version": "0.0.0-alpha",
+    "affected": { "ranges": [{ "type": "ECOSYSTEM", "events": [{ "introduced": "0" }, { "fixed": "1.0.0" }] }] },
+    "expected": "affected"
+  },
+  {
+    "version": "1.0.0-rc.2",
+    "affected": { "ranges": [{ "type": "ECOSYSTEM", "events": [{ "introduced": "1.0.0-rc.1" }, { "last_affected": "1.0.0" }] }] },
+    "expected": "affected"
+  },
+  {
+    "version": "1.0.0",
+    "affected": { "ranges": [{ "type": "ECOSYSTEM", "events": [{ "introduced": "0" }, { "fixed": "1.0.0" }] }] },
+    "expected": "not_matched"
+  },
+  {
+    "version": "1.0.0",
+    "affected": { "ranges": [{ "type": "ECOSYSTEM", "events": [{ "introduced": "0" }, { "last_affected": "1.0.0" }] }] },
+    "expected": "affected"
+  },
+  {
+    "version": "1.0.0",
+    "affected": { "ranges": [{ "type": "ECOSYSTEM", "events": [{ "introduced": "0" }, { "limit": "1.0.0" }] }] },
+    "expected": "unknown"
+  },
+  {
+    "version": "1.0",
+    "affected": { "versions": ["1.0.0+build"] },
+    "expected": "affected"
+  },
+  {
+    "version": "1.0",
+    "affected": { "versions": ["2.0.0"] },
+    "expected": "unknown"
+  },
+  {
+    "version": "1.0",
+    "affected": { "ranges": [{ "type": "GIT", "events": [{ "introduced": "0" }] }] },
+    "expected": "unknown"
+  },
+  {
+    "version": "1.0.0.1",
+    "affected": { "ranges": [{ "type": "SEMVER", "events": [{ "introduced": "0" }] }] },
+    "expected": "unknown"
+  },
+  {
+    "version": "0.0.0-0",
+    "affected": { "ranges": [{ "type": "ECOSYSTEM", "events": [{ "introduced": "0" }, { "fixed": "0.0.0-alpha" }] }] },
+    "expected": "affected"
+  },
+  {
+    "version": "1.5.0",
+    "affected": { "ranges": [{ "type": "ECOSYSTEM", "events": [{ "introduced": "0" }, { "fixed": "1.0.0" }, { "introduced": "2.0.0" }, { "fixed": "3.0.0" }] }] },
+    "expected": "not_matched"
+  },
+  {
+    "version": "2.0.0-rc.10",
+    "affected": { "ranges": [{ "type": "ECOSYSTEM", "events": [{ "introduced": "2.0.0-rc.2" }, { "fixed": "2.0.0" }] }] },
+    "expected": "affected"
+  }
+]
