@@ -23,6 +23,15 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>depgraph</ToolCommandName>
+    <PackageId>DepGraph.Cli</PackageId>
+    <Version>0.1.0-beta.1</Version>
+    <Authors>DepGraph contributors</Authors>
+    <Description>Local-first dependency analysis and investigation for .NET repositories.</Description>
+    <PackageProjectUrl>https://github.com/haydenswift/DepGraph</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/haydenswift/DepGraph.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
 </Project>

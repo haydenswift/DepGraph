@@ -43,6 +43,39 @@ The dashboard's **Privacy & sources** page controls local OSV lookups and
 explicitly requested dataset downloads. These user-controlled settings are
 not administrator-enforced; see the MCP setup for privacy and source details.
 
+## Releasing the .NET tool
+
+After a prerelease is published to nuget.org, install it with the .NET 10 SDK:
+
+```bash
+dotnet tool install --global DepGraph.Cli --prerelease
+```
+
+The Azure DevOps pipeline at `.pipelines/deploy.yml` builds the dashboard, runs
+the .NET, web and MCP tests, and smoke-tests the packed `DepGraph.Cli` tool in
+a temporary repository. The smoke test installs Python dependencies and checks
+the MCP server and dashboard; it does not download the OSV dataset. Manual
+runs on branches produce a `0.0.0-ci.<build-id>` artifact without publishing.
+
+Before the first release:
+
+1. Create a NuGet service connection named `nuget-org` for
+   `https://api.nuget.org/v3/index.json`, using an API key restricted to
+   publishing `DepGraph.Cli`. Authorize only the release pipeline to use it.
+   Confirm that the package ID is available and that you own it.
+2. Create the Azure Pipelines environment `nuget-org`. The pipeline includes a
+   manual validation step; users with **Queue builds** permission can approve
+   it. For an independent, administrator-controlled gate, configure an
+   approval check on the environment or service connection in Azure DevOps.
+   Protect release tags, the pipeline and service connection from unauthorized
+   changes.
+3. Configure an Azure Pipeline using `.pipelines/deploy.yml`. Push a version tag
+   such as `v0.1.0-beta.1`; after the build succeeds and the manual validation
+   is approved, the release stage pushes the exact tested package.
+
+NuGet package versions cannot be overwritten. Use a new version tag for each
+release and rotate the scoped API key before it expires.
+
 ## Current C# analysis
 
 Run `depgraph analyze` from the target repository, optionally specifying

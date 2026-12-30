@@ -84,7 +84,7 @@ it("shows selected package usage, paths, and completeness warnings", () => {
 	const html = render(packageNode);
 	expect(html).toContain("<summary>Usage evidence</summary>");
 	expect(html).toContain("<summary>Why this package?</summary>");
-	expect(html).toContain("Download AI context bundle");
+	expect(html).not.toContain("Download AI context bundle");
 	expect(html).not.toContain("Investigate with Copilot");
 	expect(html).toContain("App.cs:12");
 	expect(html).not.toContain("Other.cs");
