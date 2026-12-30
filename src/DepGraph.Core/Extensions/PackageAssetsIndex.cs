@@ -9,6 +9,8 @@ internal sealed class PackageAssetsIndex
         new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> AssemblyToPackage { get; } =
         new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> ProjectPaths { get; } =
+        new(StringComparer.OrdinalIgnoreCase);
     public List<DependencyGraph> DependencyGraphs { get; } = [];
 
     public static PackageAssetsIndex Load(string assetsPath, string projectName, string projectPath)
@@ -23,6 +25,14 @@ internal sealed class PackageAssetsIndex
 
         using var document = JsonDocument.Parse(File.ReadAllBytes(assetsPath));
         var root = document.RootElement;
+        if (root.TryGetProperty("libraries", out var libraries))
+        {
+            var projectDirectory = Path.GetDirectoryName(Path.GetDirectoryName(assetsPath)!)!;
+            foreach (var library in libraries.EnumerateObject())
+                if (library.Value.TryGetProperty("type", out var type) && type.GetString() == "project" &&
+                    library.Value.TryGetProperty("path", out var path) && path.GetString() is string relativePath)
+                    index.ProjectPaths[library.Name] = Path.GetFullPath(relativePath, projectDirectory);
+        }
 
         if (root.TryGetProperty("project", out var project) &&
             project.TryGetProperty("frameworks", out var frameworks))

@@ -1,0 +1,32 @@
+.privacy {
+	padding: 1rem 1.5rem;
+	max-width: 900px;
+}
+
+.privacy p {
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+.controls {
+	display: grid;
+	gap: 1rem;
+	margin: 1rem 0;
+}
+
+.controls label {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.error {
+	padding: 0.75rem;
+	background: #7f1d1d;
+}

@@ -1,5 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "depgraph-mcp"
 version = "0.1.0"
-description = "Future MCP server for DepGraph package context"
-requires-python = ">=3.10"
+description = "Local MCP server for DepGraph package investigation"
+requires-python = ">=3.11"
+dependencies = ["mcp>=2.4,<3", "pydantic>=2,<3"]
+
+[project.scripts]
+depgraph-mcp = "depgraph_mcp.server:main"
+
+[tool.setuptools.packages.find]
+include = ["depgraph_mcp*"]

@@ -47,6 +47,7 @@ public sealed class PackageAssetsIndexTests
             var net8 = Assert.Single(index.DependencyGraphs, graph => graph.Target == "net8.0");
             Assert.Contains("Parent/1.0", net8.Roots);
             Assert.Contains("Lib/1.0", net8.Roots);
+            Assert.Equal(Path.Combine(repository.FullName, "Lib", "Lib.csproj"), index.ProjectPaths["Lib/1.0"]);
             Assert.DoesNotContain("Indirect/1.0", net8.Roots);
             Assert.Contains(net8.Edges, edge => edge.Source == "Parent/1.0" && edge.Target == "Child/1.5");
             Assert.Contains(net8.Edges, edge => edge.Source == "Lib/1.0" && edge.Target == "Child/1.5");

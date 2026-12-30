@@ -22,6 +22,7 @@
   <ItemGroup>
     <None Include="..\..\src\DepGraph.Core\Models\analysis-evidence.schema.json" Link="Fixtures\Evidence\analysis-evidence.schema.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\Evidence\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures\Osv\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

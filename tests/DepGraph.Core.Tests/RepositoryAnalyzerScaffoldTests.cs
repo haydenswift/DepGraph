@@ -44,7 +44,9 @@ public sealed class RepositoryAnalyzerScaffoldTests
 
             var skill = await File.ReadAllTextAsync(Path.Combine(root.FullName, ".depgraph", "knowledge", "nuget", "example", "SKILL.md"));
             Assert.Contains("# Package: `Example`", skill);
-            Assert.Contains("lookup_package_vulnerabilities", skill);
+            Assert.Contains("lookup_osv_advisories", skill);
+            Assert.Contains("(../_solution.md)", skill);
+            Assert.True(File.Exists(Path.Combine(root.FullName, ".depgraph", "knowledge", "nuget", "_solution.md")));
             Assert.Equal("user content", await File.ReadAllTextAsync(oldSkill));
             Assert.False(AnalysisDocument.Parse(await File.ReadAllBytesAsync(report)).PackageContextAvailable);
         }
@@ -70,7 +72,28 @@ public sealed class RepositoryAnalyzerScaffoldTests
 
             await Assert.ThrowsAsync<IOException>(() => analyzer.AnalyzeAsync(root.FullName, null, false));
             Assert.False(Directory.Exists(Path.Combine(root.FullName, ".depgraph", "knowledge", "nuget", "first")));
+            Assert.False(File.Exists(Path.Combine(root.FullName, ".depgraph", "knowledge", "nuget", "_solution.md")));
             Assert.Equal("user content", await File.ReadAllTextAsync(Path.Combine(destination.FullName, "SKILL.md")));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_PreflightsSharedFilesBeforeWritingSkills()
+    {
+        var root = Directory.CreateTempSubdirectory("depgraph-shared-preflight-");
+        try
+        {
+            var first = new EvidencePackage("nuget:first", "nuget", "First", new("complete", []), new("complete", []));
+            var second = new EvidencePackage("npm:second", "npm", "second", new("complete", []), new("complete", []));
+            var directory = Directory.CreateDirectory(Path.Combine(root.FullName, ".depgraph", "knowledge", "npm"));
+            var sharedPath = Path.Combine(directory.FullName, "_solution.md");
+            await File.WriteAllTextAsync(sharedPath, "user content");
+
+            await Assert.ThrowsAsync<IOException>(() =>
+                new RepositoryAnalyzer(new RecordingSourceAnalyzer([first, second])).AnalyzeAsync(root.FullName, null, false));
+            Assert.False(Directory.Exists(Path.Combine(root.FullName, ".depgraph", "knowledge", "nuget")));
+            Assert.Equal("user content", await File.ReadAllTextAsync(sharedPath));
         }
         finally { root.Delete(recursive: true); }
     }

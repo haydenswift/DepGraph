@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using DepGraph.Api.Analysis;
 using DepGraph.Api.Integrations;
+using DepGraph.Api.Privacy;
 using DepGraph.Api.Upgrade;
 using DepGraph.Core;
 using Microsoft.AspNetCore.Builder;
@@ -55,6 +56,8 @@ public sealed class DashboardServer : IAsyncDisposable
                 Timeout = TimeSpan.FromMinutes(2)
             });
         builder.Services.AddSingleton(new DashboardState(repository, analysis));
+        builder.Services.AddSingleton(services =>
+            new PrivacyService(repository, services.GetRequiredService<HttpClient>()));
         builder.Services.AddSingleton<IOllamaIntegrationService>(services =>
             new OllamaIntegrationService(store, services.GetRequiredService<HttpClient>(), saved, commandLine));
         builder.Services.AddSingleton(services => new AnalysisCoordinator(
@@ -68,6 +71,7 @@ public sealed class DashboardServer : IAsyncDisposable
             app.MapUpgradeEndpoints(app.Services.GetRequiredService<DashboardState>(), token);
             app.MapAnalysisEndpoints();
             app.MapIntegrationEndpoints();
+            app.MapPrivacyEndpoints();
             app.MapOpenApi();
             await app.StartAsync(cancellationToken);
             var address = app.Services.GetRequiredService<IServer>().Features

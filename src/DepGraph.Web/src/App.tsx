@@ -5,9 +5,9 @@ import Navbar, { type NavbarReport } from "./components/navbar/Navbar";
 import type { GraphNode, GraphReport, GraphView } from "./model";
 import { AnalysisHealthView } from "./views/reports/AnalysisHealthView/AnalysisHealthView";
 import { DependenciesReport } from "./views/reports/DependenciesReport/DependenciesReport";
-import { ResolutionView } from "./views/reports/ResolutionView/ResolutionView";
 import { UpgradePlanView } from "./views/reports/UpgradePlanView/UpgradePlanView";
 import { IntegrationsView } from "./views/settings/IntegrationsView/IntegrationsView";
+import { PrivacyView } from "./views/settings/PrivacyView/PrivacyView";
 
 export function App({ report }: { report: GraphReport }) {
 	const [activeView, setActiveView] = useState<GraphView>("architecture");
@@ -18,11 +18,6 @@ export function App({ report }: { report: GraphReport }) {
 	const [graphVersion, setGraphVersion] = useState(0);
 	const [direct, setDirect] = useState(true);
 	const [transitive, setTransitive] = useState(true);
-	const [resolutionPackage, setResolutionPackage] = useState("");
-	const [upgradeSelection, setUpgradeSelection] = useState({
-		packageId: "",
-		targetVersion: "",
-	});
 
 	function changeView(next: GraphView) {
 		setActiveReport(null);
@@ -40,16 +35,6 @@ export function App({ report }: { report: GraphReport }) {
 		setGraphVersion((previous) => previous + 1);
 	}
 
-	function showResolution(packageId: string) {
-		setResolutionPackage(packageId);
-		setActiveReport("resolution");
-	}
-
-	function openUpgrade(packageId: string, targetVersion: string) {
-		setUpgradeSelection({ packageId, targetVersion });
-		setActiveReport("upgrade");
-	}
-
 	return (
 		<>
 			<Header report={report} />
@@ -57,31 +42,14 @@ export function App({ report }: { report: GraphReport }) {
 				activeView={activeView}
 				activeReport={activeReport}
 				onGraphChange={changeView}
-				onReportChange={(next) => {
-					if (next === "upgrade")
-						setUpgradeSelection({ packageId: "", targetVersion: "" });
-					setActiveReport(next);
-				}}
+				onReportChange={setActiveReport}
 			/>
 			<div hidden={activeReport !== "analyse"}>
 				<AnalysisHealthView report={report} />
 			</div>
-			{activeReport === "upgrade" && (
-				<UpgradePlanView
-					report={report}
-					initialPackageId={upgradeSelection.packageId}
-					initialTargetVersion={upgradeSelection.targetVersion}
-				/>
-			)}
-			{activeReport === "resolution" && (
-				<ResolutionView
-					report={report}
-					packageId={resolutionPackage}
-					onBack={() => setActiveReport(null)}
-					onOpenAi={openUpgrade}
-				/>
-			)}
+			{activeReport === "upgrade" && <UpgradePlanView report={report} />}
 			{activeReport === "integrations" && <IntegrationsView />}
+			{activeReport === "privacy" && <PrivacyView />}
 			{activeView === "dependency" ? (
 				<DependenciesReport
 					key={graphVersion}
@@ -92,7 +60,6 @@ export function App({ report }: { report: GraphReport }) {
 					transitive={transitive}
 					onDirectChange={setDirect}
 					onTransitiveChange={setTransitive}
-					onPlanResolution={showResolution}
 				/>
 			) : (
 				<GraphExplorer

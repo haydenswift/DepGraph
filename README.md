@@ -1,9 +1,10 @@
 # DepGraph
 
 > **Architecture reset:** C# analysis produces initial package skills and a
-> limited report. The Python MCP project and rich investigations are still
-> scaffolds. Except for the current analysis section below, workflow
-> descriptions are historical; some legacy integration tests remain skipped.
+> limited report. The local Python MCP server can investigate NuGet dependency
+> paths and locally cached OSV advisories; other rich investigations are still scaffolds. Except for the current
+> analysis section below, workflow descriptions are historical; some legacy
+> integration tests remain skipped.
 
 DepGraph is a local-first dependency intelligence CLI for repository-specific .NET/NuGet analysis.
 
@@ -14,7 +15,7 @@ The initial implementation separates the command-line experience from the reusab
 - `src/DepGraph.Cli` — command-line entry point and System.CommandLine definitions.
 - `src/DepGraph.Api` — local dashboard hosting, HTTP endpoints, and access checks.
 - `src/DepGraph.Core` — repository analysis, dependency graph, and knowledge-base logic.
-- `src/DepGraph.Mcp` — scaffold for a Python package-context MCP server.
+- `src/DepGraph.Mcp` — local Python MCP server for package investigation.
 - `src/DepGraph.Web` — TypeScript/React source for the offline HTML report.
 - `tests/DepGraph.Core.Tests` — unit tests for core behavior.
 - `spikes/roslyn-feasibility` — exploratory Roslyn and project-reference propagation prototypes.
@@ -25,6 +26,11 @@ The initial implementation separates the command-line experience from the reusab
 dotnet build DepGraph.sln
 dotnet run --project src/DepGraph.Cli -- --help
 ```
+
+For the local MCP server, see [DepGraph MCP setup](src/DepGraph.Mcp/README.md).
+The dashboard's **Privacy & sources** page controls local OSV lookups and
+explicitly requested dataset downloads. These user-controlled settings are
+not administrator-enforced; see the MCP setup for privacy and source details.
 
 ## Current C# analysis
 
@@ -40,23 +46,34 @@ evidence format is currently returned in memory and is not written to a file.
 For each package, the orchestrator writes
 `.depgraph/knowledge/<ecosystem>/<package>/SKILL.md` and a legacy-compatible
 `.depgraph/reports/analysis.json`. Skills include recorded versions, usage,
-available relationships and limitations. Vulnerabilities, advisories, shipping
-evidence, remediation and compatibility searches are labeled placeholders for
-future MCP tools; they perform no lookups. Full context bundles are not generated.
+available relationships and limitations. Skills point to the local OSV MCP
+lookup; shipping evidence, remediation and compatibility searches remain
+placeholders. Full context bundles are not generated.
 
 Output components use lowercase for ecosystems and NuGet package names.
 Other package names preserve case by percent-encoding uppercase UTF-8 bytes.
 Characters outside lowercase ASCII letters, digits, `-`, `_`, and `.` are
 percent-encoded, as are trailing dots and the first character of reserved
-Windows device names. Existing unmarked files and symbolic links are rejected;
-old non-namespaced skills are not migrated. Destinations are checked before
+Windows device names and the package name `_solution.md`. Existing unmarked
+files and symbolic links are rejected; old non-namespaced skills are not
+migrated. Destinations are checked before
 writing, but an I/O failure during publication may leave some skills updated.
 
 Usage is limited to the loaded compilation and does not establish the target
 framework for each usage or cover dynamic usage, other target compilations or
 project-call chains. The legacy report collapses versions and targets. Warnings
 identify known incomplete work; absence of a warning does not prove completeness.
-Dependency-path graph collection, vulnerability auditing and latest-version
+Analysis checks resolved NuGet versions against the local OSV dataset when
+available. Refresh the dataset and rerun analysis to update red vulnerability
+highlights. Missing data, unsupported ranges and incomplete resolutions are
+reported as incomplete; no finding does not prove safety. The check is local
+and does not send package names to OSV. Source freshness is not guaranteed.
+Select an affected package and choose **Investigate with Copilot** to review
+the prompt before opening VS Code. The URL contains the package ID and affected
+versions, and Copilot may send prompts and tool results to its model provider.
+Package skills include a shortest recorded dependency path and one direct
+reference for each available project and target. Recorded references may be
+implicit, graphs can be partial, and other paths may exist. Latest-version
 lookups are not implemented in the new pipeline.
 
 ## Previous repository workflow (historical)
@@ -190,6 +207,11 @@ It delegates to the C# source analyzer and calls the
 scaffold with the shared evidence and each package. Python and TypeScript
 analyzer stubs are present but are not yet selectable. The previous skill
 generation implementation has been removed.
+
+Each package skill links to `.depgraph/knowledge/<ecosystem>/_solution.md` for
+shared producers and solution- and project-level diagnostics. Check the project
+IDs when applying those diagnostics to a package. Rerun analysis to regenerate
+both the shared file and package skills.
 
 ### Report contract and completeness
 

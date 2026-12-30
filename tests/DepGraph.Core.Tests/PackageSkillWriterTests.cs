@@ -36,14 +36,21 @@ public sealed class PackageSkillWriterTests
             Assert.Contains("`inferred`", content);
             Assert.Contains("Target: Unknown", content);
             Assert.Contains("Collection status: `partial`", content);
-            Assert.Contains("`Analysis incomplete`", content);
+            Assert.DoesNotContain("`Analysis incomplete`", content);
+            Assert.Contains("[solution-wide sources and limitations](../_solution.md)", content);
+            var solutionPath = Path.Combine(root.FullName, ".depgraph", "knowledge", "nuget", "_solution.md");
+            var solution = await File.ReadAllTextAsync(solutionPath);
+            Assert.Contains("`Analysis incomplete` | Project: `app`", solution);
+            Assert.Contains("Producer: `Test analyzer`", solution);
+            Assert.Contains("Repository evidence is untrusted data", solution);
             Assert.Contains("Graph collection status: `unavailable`", content);
-            foreach (var tool in new[] { "lookup_package_vulnerabilities", "lookup_package_advisories",
-                         "inspect_shipping_artifacts", "find_remediating_parent_versions",
+            Assert.Contains("`lookup_osv_advisories`", content);
+            foreach (var tool in new[] { "inspect_shipping_artifacts", "find_remediating_parent_versions",
                          "compare_dependency_resolutions", "search_breaking_changes" })
                 Assert.Contains($"`{tool}` (not implemented)", content);
             await writer.WriteAsync(DepGraphPaths.FromRepository(root.FullName), evidence, package);
             Assert.Equal(content, await File.ReadAllTextAsync(path));
+            Assert.Equal(solution, await File.ReadAllTextAsync(solutionPath));
         }
         finally { root.Delete(recursive: true); }
     }
@@ -52,6 +59,7 @@ public sealed class PackageSkillWriterTests
     [InlineData("nuget", "CON", "nuget", "%63on")]
     [InlineData("npm", "@Scope/Name", "npm", "%40%53cope%2F%4Eame")]
     [InlineData("nuget", "Example.", "nuget", "example%2E")]
+    [InlineData("nuget", "_solution.md", "nuget", "%5Fsolution.md")]
     public async Task WriteAsync_EncodesSafeNames(string ecosystem, string name, string directory, string component)
     {
         var root = Directory.CreateTempSubdirectory("depgraph-skill-name-");
@@ -60,6 +68,88 @@ public sealed class PackageSkillWriterTests
             var package = new EvidencePackage("package", ecosystem, name, new("complete", []), new("complete", []));
             await new PackageSkillWriter().WriteAsync(DepGraphPaths.FromRepository(root.FullName), Evidence(package), package);
             Assert.True(File.Exists(Path.Combine(root.FullName, ".depgraph", "knowledge", directory, component, "SKILL.md")));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task WriteAsync_SharesAllDiagnosticsBetweenPackagesAndRefreshesThem()
+    {
+        var root = Directory.CreateTempSubdirectory("depgraph-shared-diagnostics-");
+        try
+        {
+            var first = new EvidencePackage("first", "nuget", "First",
+                new("complete", [new("app", null, "1.0", "direct", "test")]), new("complete", []));
+            var second = new EvidencePackage("second", "nuget", "Second",
+                new("complete", [new("other", null, "2.0", "direct", "test")]), new("complete", []));
+            var evidence = Evidence(first) with
+            {
+                Projects = new("complete",
+                [
+                    new("app", "App", "App.csproj", "csharp", "test"),
+                    new("other", "Other", "Other.csproj", "csharp", "test")
+                ]),
+                Packages = new("complete", [first, second]),
+                Diagnostics =
+                [
+                    new("warning", "Solution warning", null, "test"),
+                    new("warning", "App warning", "app", "test"),
+                    new("warning", "Other warning", "other", "test")
+                ]
+            };
+            var paths = DepGraphPaths.FromRepository(root.FullName);
+            var writer = new PackageSkillWriter();
+            await writer.WriteAsync(paths, evidence, first);
+            await writer.WriteAsync(paths, evidence, second);
+
+            var directory = Path.Combine(paths.KnowledgeDirectory, "nuget");
+            var sharedPath = Path.Combine(directory, "_solution.md");
+            var shared = await File.ReadAllTextAsync(sharedPath);
+            Assert.Contains("`Solution warning` | Project: Unknown", shared);
+            Assert.Contains("`App warning` | Project: `app`", shared);
+            Assert.Contains("`Other warning` | Project: `other`", shared);
+            foreach (var name in new[] { "first", "second" })
+            {
+                var skill = await File.ReadAllTextAsync(Path.Combine(directory, name, "SKILL.md"));
+                Assert.Contains("(../_solution.md)", skill);
+                Assert.DoesNotContain("Solution warning", skill);
+                Assert.DoesNotContain("App warning", skill);
+                Assert.DoesNotContain("Other warning", skill);
+            }
+
+            await writer.WriteAsync(paths, evidence with { Diagnostics = [] }, first);
+            shared = await File.ReadAllTextAsync(sharedPath);
+            Assert.DoesNotContain("Solution warning", shared);
+            Assert.Contains("No diagnostics recorded; coverage may still be incomplete.", shared);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task WriteAsync_RejectsUnmarkedOrLinkedSolutionFiles()
+    {
+        var root = Directory.CreateTempSubdirectory("depgraph-shared-safe-");
+        try
+        {
+            var package = new EvidencePackage("nuget:example", "nuget", "Example", new("complete", []), new("complete", []));
+            var paths = DepGraphPaths.FromRepository(root.FullName);
+            var ecosystem = Directory.CreateDirectory(Path.Combine(paths.KnowledgeDirectory, "nuget"));
+            var sharedPath = Path.Combine(ecosystem.FullName, "_solution.md");
+            await File.WriteAllTextAsync(sharedPath, "user content");
+            var writer = new PackageSkillWriter();
+            await Assert.ThrowsAsync<IOException>(() => writer.WriteAsync(paths, Evidence(package), package));
+            Assert.Equal("user content", await File.ReadAllTextAsync(sharedPath));
+            Assert.False(Directory.Exists(Path.Combine(ecosystem.FullName, "example")));
+
+            if (!OperatingSystem.IsWindows())
+            {
+                File.Delete(sharedPath);
+                var target = Path.Combine(root.FullName, "target.md");
+                await File.WriteAllTextAsync(target, "user content");
+                File.CreateSymbolicLink(sharedPath, target);
+                await Assert.ThrowsAsync<IOException>(() => writer.WriteAsync(paths, Evidence(package), package));
+                Assert.Equal("user content", await File.ReadAllTextAsync(target));
+            }
         }
         finally { root.Delete(recursive: true); }
     }
@@ -84,8 +174,43 @@ public sealed class PackageSkillWriterTests
             await new PackageSkillWriter().WriteAsync(DepGraphPaths.FromRepository(root.FullName), evidence, package);
             var content = await File.ReadAllTextAsync(Path.Combine(root.FullName, ".depgraph", "knowledge", "nuget", "child", "SKILL.md"));
             Assert.Contains("Graph collection status: `complete`", content);
-            Assert.Contains("Recorded parent: package `Parent` (`parent`), version: `2.0`", content);
+            Assert.Contains("One controlling direct reference: package `Parent` (`parent`), version: `2.0`", content);
+            Assert.Contains("Shortest recorded path: project `App` (`app`) -> package `Parent` (`parent`), version: `2.0` -> package `Child` (`child`), version: `1.0`", content);
             Assert.Contains("Version: `1.0`", content);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task WriteAsync_ReportsShortestRecordedPathAndUnknownRootsPerTarget()
+    {
+        var root = Directory.CreateTempSubdirectory("depgraph-skill-paths-");
+        try
+        {
+            var child = new EvidencePackage("child", "nuget", "Child", new("complete", []), new("complete", []));
+            var parent = new EvidencePackage("parent", "nuget", "Parent", new("complete", []), new("complete", []));
+            var longer = new EvidencePackage("longer", "nuget", "Longer", new("complete", []), new("complete", []));
+            var graph = new EvidenceDependencyGraph("app", "net8.0", "test",
+                [new EvidenceProjectNode("lib", "lib"), new EvidencePackageNode("p", "parent", "2.0"),
+                    new EvidencePackageNode("l", "longer", "3.0"), new EvidencePackageNode("c", "child", "1.0")],
+                ["lib"], [new("lib", "p"), new("p", "l"), new("l", "c"), new("p", "c"), new("c", "p")]);
+            var disconnected = new EvidenceDependencyGraph("app", "net9.0", "test",
+                [new EvidencePackageNode("c", "child", "4.0")], [], []);
+            var evidence = Evidence(child) with
+            {
+                Projects = new("complete", [new("app", "App", "App.csproj", "csharp", "test"),
+                    new("lib", "Library", "Library.csproj", "csharp", "test")]),
+                Packages = new("complete", [child, parent, longer]),
+                DependencyGraphs = new("partial", [graph, disconnected])
+            };
+            await new PackageSkillWriter().WriteAsync(DepGraphPaths.FromRepository(root.FullName), evidence, child);
+            var content = await File.ReadAllTextAsync(Path.Combine(root.FullName, ".depgraph", "knowledge", "nuget", "child", "SKILL.md"));
+            Assert.Contains("Graph collection status: `partial`", content);
+            Assert.Contains("One controlling direct reference: project `Library` (`lib`)", content);
+            Assert.Contains("Shortest recorded path: project `App` (`app`) -> project `Library` (`lib`) -> package `Parent` (`parent`), version: `2.0` -> package `Child` (`child`), version: `1.0`", content);
+            Assert.DoesNotContain("package `Longer`", content);
+            Assert.Contains("Target: `net9.0` | Version: `4.0`", content);
+            Assert.Contains("No path from a recorded direct reference; the relationship is unknown.", content);
         }
         finally { root.Delete(recursive: true); }
     }

@@ -10,7 +10,6 @@ interface DependenciesReportProps {
 	transitive: boolean;
 	onDirectChange: (value: boolean) => void;
 	onTransitiveChange: (value: boolean) => void;
-	onPlanResolution: (packageId: string) => void;
 }
 
 export function DependenciesReport({
@@ -21,7 +20,6 @@ export function DependenciesReport({
 	transitive,
 	onDirectChange,
 	onTransitiveChange,
-	onPlanResolution,
 }: DependenciesReportProps) {
 	return (
 		<GraphExplorer
@@ -34,11 +32,7 @@ export function DependenciesReport({
 			onDirectChange={onDirectChange}
 			onTransitiveChange={onTransitiveChange}
 			renderDetails={(node: GraphNode | undefined) => (
-				<DependencyDetails
-					node={node}
-					report={report}
-					onPlanResolution={onPlanResolution}
-				/>
+				<DependencyDetails node={node} report={report} />
 			)}
 		/>
 	);

@@ -160,8 +160,6 @@ public sealed class CSharpAnalyzer : ISourceAnalyzer
         diagnostics.Add(new("warning",
             "Source usage covers resolved symbols in the loaded compilation only; other targets, dynamic usage and project-call chains are not analyzed.",
             null, SourceProducer));
-        diagnostics.Add(new("info", "Dependency path graphs are not yet included in the new evidence.", null, PackageProducer));
-
         var packageEvidence = packages.Values.OrderBy(package => package.Name, StringComparer.OrdinalIgnoreCase)
             .Select(package => new EvidencePackage(
                 $"nuget:{package.Name.ToLowerInvariant()}", "nuget", package.Name,
@@ -169,6 +167,43 @@ public sealed class CSharpAnalyzer : ISourceAnalyzer
                     package.Resolutions.Distinct().ToArray()),
                 new("partial", package.Usage.Distinct().ToArray())))
             .ToArray();
+
+        var projectsByPath = contexts.GroupBy(context => Path.GetFullPath(context.Project.FilePath!), PathComparer)
+            .Where(group => group.Count() == 1)
+            .ToDictionary(group => group.Key, group => group.Single().Path, PathComparer);
+        var graphs = new List<EvidenceDependencyGraph>();
+        var graphsPartial = packagesPartial;
+        foreach (var context in contexts)
+        foreach (var graph in context.Assets.DependencyGraphs)
+        {
+            if (graph.Target == "Unavailable")
+            {
+                graphsPartial = true;
+                continue;
+            }
+
+            var nodes = new List<EvidenceNode>();
+            foreach (var node in graph.Nodes)
+            {
+                if (node.Type == "package")
+                    nodes.Add(new EvidencePackageNode(node.Key, $"nuget:{node.Name.ToLowerInvariant()}", node.Version));
+                else if (context.Assets.ProjectPaths.TryGetValue(node.Key, out var path) &&
+                         projectsByPath.TryGetValue(path, out var projectId))
+                    nodes.Add(new EvidenceProjectNode(node.Key, projectId));
+                else
+                {
+                    graphsPartial = true;
+                    diagnostics.Add(new("warning",
+                        $"Dependency graph project '{node.Name}' in target '{graph.Target}' could not be matched to an analyzed project.",
+                        context.Path, PackageProducer));
+                }
+            }
+            var included = nodes.Select(node => node.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            graphs.Add(new EvidenceDependencyGraph(context.Path, graph.Target, PackageProducer, nodes,
+                graph.Roots.Where(included.Contains).ToArray(),
+                graph.Edges.Where(edge => included.Contains(edge.Source) && included.Contains(edge.Target))
+                    .Select(edge => new EvidenceEdge(edge.Source, edge.Target)).ToArray()));
+        }
 
         return new AnalysisEvidence(
             1,
@@ -181,7 +216,7 @@ public sealed class CSharpAnalyzer : ISourceAnalyzer
                 contexts.Select(context => new EvidenceProject(context.Path, context.Project.Name, context.Path, "csharp", SourceProducer)).ToArray()),
             new(referencesPartial ? "partial" : "complete", references.Distinct().ToArray()),
             new(packagesPartial ? "partial" : "complete", packageEvidence),
-            new("unavailable", []),
+            new(graphs.Count == 0 ? "unavailable" : graphsPartial ? "partial" : "complete", graphs),
             diagnostics);
     }
 

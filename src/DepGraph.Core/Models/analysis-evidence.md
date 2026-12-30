@@ -47,7 +47,10 @@ and [Python example](../../../tests/DepGraph.Core.Tests/Fixtures/Evidence/python
 - Dependency graphs are scoped to a project and, where known, a target.
   Nodes represent projects or package versions; roots and directed edges
   identify nodes within that graph. An edge points from a dependent node to
-  its dependency. A `null` package-node version is unknown.
+  its dependency. A `null` package-node version is unknown. The C# analyzer
+  uses the direct package and project references recorded in local NuGet
+  assets as roots; unmatched project nodes are omitted and make the collection
+  partial. Missing roots or paths do not establish that no dependency exists.
 - Each project, relationship, resolution, usage record and graph identifies
   its producer. Diagnostics include severity and a message, with optional
   project and producer IDs; `null` means not attributed. Diagnostics and
