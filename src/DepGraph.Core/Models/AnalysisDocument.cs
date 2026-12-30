@@ -41,6 +41,13 @@ public sealed class AnalysisDocument
     [JsonPropertyName("dependencyGraphs")]
     public IReadOnlyList<DependencyGraph>? DependencyGraphs { get; init; }
 
+    [JsonPropertyName("vulnerabilityAudit")]
+    public NuGetVulnerabilityAudit? VulnerabilityAudit { get; init; }
+
+    [JsonPropertyName("packageContextAvailable")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PackageContextAvailable { get; init; }
+
     public static AnalysisDocument Parse(ReadOnlySpan<byte> json)
     {
         using var root = JsonDocument.Parse(json.ToArray());
@@ -71,6 +78,17 @@ public sealed class AnalysisDocument
                 reference is null || string.IsNullOrWhiteSpace(reference.SourceProject) ||
                 string.IsNullOrWhiteSpace(reference.TargetProject)) == true)
             throw new JsonException("Analysis report contains an invalid project reference.");
+        if (VulnerabilityAudit is { } audit &&
+            (audit.CheckedAt == default || audit.SourceCount < 0 ||
+             (audit.Error is not null && string.IsNullOrWhiteSpace(audit.Error)) ||
+             audit.Findings is null || audit.Findings.Any(finding =>
+                 finding is null || string.IsNullOrWhiteSpace(finding.PackageId) ||
+                 string.IsNullOrWhiteSpace(finding.Version) || string.IsNullOrWhiteSpace(finding.ProjectPath) ||
+                 string.IsNullOrWhiteSpace(finding.Framework) || string.IsNullOrWhiteSpace(finding.Severity) ||
+                 finding.Advisory is null || !finding.Advisory.IsAbsoluteUri ||
+                 (finding.Advisory.Scheme != Uri.UriSchemeHttp && finding.Advisory.Scheme != Uri.UriSchemeHttps) ||
+                 !string.IsNullOrEmpty(finding.Advisory.UserInfo))))
+            throw new JsonException("Analysis report contains invalid vulnerability audit data.");
         if (AnalysisHealth is not null &&
             (AnalysisHealth.ProjectOutcomes is null || AnalysisHealth.RestoreWarnings is null ||
              AnalysisHealth.RestoreWarnings.Any(warning => warning is null) ||

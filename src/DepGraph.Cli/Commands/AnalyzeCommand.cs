@@ -12,7 +12,7 @@ internal sealed class AnalyzeCommand : Command
         };
 
     public AnalyzeCommand()
-        : base("analyze", "Analyze dependencies and refresh repository knowledge.")
+        : base("analyze", "Analyze C# source and NuGet dependencies.")
     {
         Options.Add(_solutionOption);
         SetAction(HandleAsync);
@@ -27,23 +27,25 @@ internal sealed class AnalyzeCommand : Command
                 rootDirectory, solution, incremental: false,
                 progress: message => Console.Error.WriteLine(message));
 
-        Console.WriteLine(
-            $"Analyzed {result.ProjectCount} project(s) and found {result.PackageCount} package(s).");
-        Console.WriteLine(
-            $"Knowledge written to {Path.Combine(rootDirectory, ".depgraph", "knowledge")}");
+        Console.WriteLine($"Analyzed {result.ProjectCount} project(s) and found {result.PackageCount} package(s).");
+        Console.WriteLine($"Analysis report written to {Path.Combine(rootDirectory, ".depgraph", "reports", "analysis.json")}");
+        Console.WriteLine("Package skills written; full context bundles are not yet available.");
 
         foreach (var warning in (result.RestoreWarnings ?? []).Concat(result.WorkspaceWarnings))
+        {
             Console.Error.WriteLine($"Warning: {warning}");
-
+        }
+            
         foreach (var package in result.Packages.Take(20))
         {
-            Console.WriteLine(
-                $"  {package.PackageId} {package.ResolvedVersion}: {package.UsageHits.Count} usage site(s)");
+            Console.WriteLine($"  {package.PackageId} {package.ResolvedVersion}: {package.UsageHits.Count} usage site(s)");
         }
 
         if (result.Packages.Count > 20)
+        {
             Console.WriteLine($"  ... and {result.Packages.Count - 20} more");
-
+        }
+        
         return 0;
     }
 }

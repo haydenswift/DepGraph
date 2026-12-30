@@ -1,12 +1,9 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
-using DepGraph.AI.Upgrade;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.Extensions.Logging;
 
 namespace DepGraph.Api.Upgrade;
 
@@ -52,13 +49,13 @@ internal static class UpgradeEndpoints
             .WithName("GetDashboard")
             .WithSummary("Open the local dashboard");
 
-        app.MapPost("/api/upgrade-context", Results<Ok<UpgradeContextResponse>, ProblemHttpResult> (
-            CreateUpgradeContextRequest request, CancellationToken cancellationToken) =>
+        app.MapPost("/api/upgrade-bundle", Results<FileContentHttpResult, ProblemHttpResult> (
+            PackageHandoffBundleRequest request) =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                return TypedResults.Ok(dashboard.GetUpgradeService().CreateContext(request));
+                var bundle = dashboard.CreatePackageHandoffBundle(request.PackageId);
+                return TypedResults.File(bundle.Content, "application/zip", bundle.FileName);
             }
             catch (ArgumentException exception)
             {
@@ -68,37 +65,18 @@ internal static class UpgradeEndpoints
             {
                 return TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, detail: exception.Message);
             }
-        }).WithName("CreateUpgradeContext")
-            .WithSummary("Preview the exact local model request");
+        }).WithName("DownloadPackageHandoffBundle")
+            .WithSummary("Download generated package knowledge as an AI handoff bundle");
 
-        app.MapPost("/api/upgrade-plan", async Task<Results<Ok<UpgradePlanResponse>, ProblemHttpResult>> (
-            CreateUpgradePlanRequest request, ILoggerFactory loggerFactory,
-            CancellationToken cancellationToken) =>
-        {
-            try
-            {
-                return TypedResults.Ok(await dashboard.GetUpgradeService().CreatePlanAsync(request, cancellationToken));
-            }
-            catch (ArgumentException exception)
-            {
-                return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: exception.Message);
-            }
-            catch (InvalidOperationException exception)
-            {
-                return TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, detail: exception.Message);
-            }
-            catch (Exception exception) when (exception is HttpRequestException or JsonException or InvalidDataException)
-            {
-                loggerFactory.CreateLogger("UpgradePlan").LogWarning(exception, "Local model request failed.");
-                return TypedResults.Problem(statusCode: StatusCodes.Status502BadGateway,
-                    detail: "The local model request failed or returned an invalid plan. Check the service logs.");
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                return TypedResults.Problem(statusCode: StatusCodes.Status504GatewayTimeout,
-                    detail: "The local model request timed out.");
-            }
-        }).WithName("CreateUpgradePlan")
-            .WithSummary("Generate a plan using a previously reviewed context");
+        app.MapPost("/api/upgrade-context", () => TypedResults.Problem(
+            statusCode: StatusCodes.Status503ServiceUnavailable,
+            detail: "AI upgrade planning is not currently available."))
+            .WithName("CreateUpgradeContext");
+        app.MapPost("/api/upgrade-plan", () => TypedResults.Problem(
+            statusCode: StatusCodes.Status503ServiceUnavailable,
+            detail: "AI upgrade planning is not currently available."))
+            .WithName("CreateUpgradePlan");
     }
+
+    private sealed record PackageHandoffBundleRequest(string PackageId);
 }

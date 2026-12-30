@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="JsonSchema.Net" Version="9.7.3" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
@@ -19,9 +20,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\..\src\DepGraph.Core\Models\analysis-evidence.schema.json" Link="Fixtures\Evidence\analysis-evidence.schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures\Evidence\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\DepGraph.Core\DepGraph.Core.csproj" />
     <ProjectReference Include="..\..\src\DepGraph.Cli\DepGraph.Cli.csproj" />
-    <ProjectReference Include="..\..\src\DepGraph.AI\DepGraph.AI.csproj" />
     <ProjectReference Include="..\..\src\DepGraph.Api\DepGraph.Api.csproj" />
   </ItemGroup>
 

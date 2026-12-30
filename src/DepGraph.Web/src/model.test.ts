@@ -110,3 +110,52 @@ it("rejects malformed or unsupported embedded graph data", () => {
 		"incomplete or invalid",
 	);
 });
+
+it("validates optional audit data and rejects unsafe advisory links", () => {
+	const report = {
+		schemaVersion: 1,
+		nodes: [],
+		edges: [],
+		architectureEdges: [],
+		evidence: [],
+		packages: [],
+		workspaceWarnings: [],
+		workspaceWarningsAvailable: true,
+		analysisHealth: null,
+		dependencyGraphs: null,
+		solution: "",
+		analyzedAt: "",
+		architectureAvailable: true,
+		vulnerabilityAudit: {
+			checkedAt: "2026-01-01T00:00:00Z",
+			sourceCount: 1,
+			error: null,
+			findings: [
+				{
+					packageId: "A",
+					version: "1",
+					projectPath: "App.csproj",
+					framework: "net10.0",
+					severity: "High",
+					advisory: "https://example.test/advisory",
+				},
+			],
+		},
+	};
+	expect(parseGraphReport(JSON.stringify(report)).vulnerabilityAudit).toEqual(
+		report.vulnerabilityAudit,
+	);
+	const unsafe = {
+		...report,
+		vulnerabilityAudit: {
+			...report.vulnerabilityAudit,
+			findings: report.vulnerabilityAudit.findings.map((finding) => ({
+				...finding,
+				advisory: "javascript:alert(1)",
+			})),
+		},
+	};
+	expect(() => parseGraphReport(JSON.stringify(unsafe))).toThrow(
+		"incomplete or invalid",
+	);
+});

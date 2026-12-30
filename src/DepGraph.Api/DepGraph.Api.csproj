@@ -1,8 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\DepGraph.AI\DepGraph.AI.csproj" />
-    <ProjectReference Include="..\DepGraph.Core\DepGraph.Core.csproj" />
+<ProjectReference Include="..\DepGraph.Core\DepGraph.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

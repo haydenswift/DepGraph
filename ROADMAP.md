@@ -1,5 +1,10 @@
 # DepGraph roadmap
 
+> **Architecture reset:** C# analysis produces initial package skills and a
+> limited report. Rich MCP investigations and full context bundles are not
+> implemented. The current-state and completed-feature descriptions below
+> document the previous implementation and need reassessment for the new pipeline.
+
 ## Vision
 
 DepGraph is a local-first dependency intelligence tool for .NET repositories.

@@ -153,6 +153,9 @@ public sealed class RepositoryReporterHtmlTests
             var data = new
             {
                 packages = new[] { new PackageProfile("Child", "2", ["App"], [], []) },
+                vulnerabilityAudit = new NuGetVulnerabilityAudit(DateTimeOffset.UnixEpoch, 1,
+                    [new("Child", "2", "App.csproj", "net10.0", "High", new Uri("https://example.test/a")),
+                     new("Other", "1", "App.csproj", "net10.0", "Low", new Uri("https://example.test/b"))], null),
                 dependencyGraphs = new[]
                 {
                     new DependencyGraph("App", "App.csproj", "net10.0",
@@ -167,6 +170,9 @@ public sealed class RepositoryReporterHtmlTests
             var reporter = new RepositoryReporter();
             var json = await reporter.GenerateAsync(repository.FullName, "child", "json");
             using var document = JsonDocument.Parse(json);
+            var advisories = document.RootElement.GetProperty("vulnerabilityAudit").GetProperty("Findings");
+            Assert.Single(advisories.EnumerateArray());
+            Assert.Equal("Child", advisories[0].GetProperty("PackageId").GetString());
             var nodes = document.RootElement.GetProperty("dependencyGraphs")[0].GetProperty("Nodes").EnumerateArray()
                 .Select(node => node.GetProperty("Name").GetString() ?? throw new JsonException("Missing node name.")).ToArray();
             Assert.Equal(["Parent", "Child"], nodes);
@@ -177,6 +183,9 @@ public sealed class RepositoryReporterHtmlTests
             var start = html.IndexOf(dataStart, StringComparison.Ordinal) + dataStart.Length;
             var end = html.IndexOf("</script>", start, StringComparison.Ordinal);
             using var graph = JsonDocument.Parse(html[start..end]);
+            var htmlAdvisories = graph.RootElement.GetProperty("vulnerabilityAudit").GetProperty("findings");
+            Assert.Single(htmlAdvisories.EnumerateArray());
+            Assert.Equal("Child", htmlAdvisories[0].GetProperty("packageId").GetString());
             var htmlNodes = graph.RootElement.GetProperty("dependencyGraphs")[0].GetProperty("nodes").EnumerateArray()
                 .Select(node => node.GetProperty("name").GetString() ?? throw new JsonException("Missing node name.")).ToArray();
             Assert.Equal(nodes, htmlNodes);

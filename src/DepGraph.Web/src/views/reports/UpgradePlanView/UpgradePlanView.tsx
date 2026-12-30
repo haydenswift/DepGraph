@@ -99,9 +99,17 @@ async function post(
 	return result;
 }
 
-export function UpgradePlanView({ report }: { report: GraphReport }) {
-	const [packageId, setPackageId] = useState("");
-	const [targetVersion, setTargetVersion] = useState("");
+export function UpgradePlanView({
+	report,
+	initialPackageId = "",
+	initialTargetVersion = "",
+}: {
+	report: GraphReport;
+	initialPackageId?: string;
+	initialTargetVersion?: string;
+}) {
+	const [packageId, setPackageId] = useState(initialPackageId);
+	const [targetVersion, setTargetVersion] = useState(initialTargetVersion);
 	const [preview, setPreview] = useState<ContextPreview | null>(null);
 	const [readableContext, setReadableContext] = useState("");
 	const [omittedEvidence, setOmittedEvidence] = useState(0);
@@ -258,7 +266,8 @@ export function UpgradePlanView({ report }: { report: GraphReport }) {
 								The complete request below will be sent to{" "}
 								<code>{preview.endpoint}</code> using model{" "}
 								<code>{preview.model}</code>. No source files are read for this
-								request; warnings and symbols may contain sensitive text.
+								request; paths, advisory details, warnings and symbols may
+								contain sensitive text.
 							</p>
 							<h4>Instructions</h4>
 							<pre className={styles.context}>{preview.instructions}</pre>

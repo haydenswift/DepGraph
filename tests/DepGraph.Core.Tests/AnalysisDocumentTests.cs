@@ -20,6 +20,9 @@ public sealed class AnalysisDocumentTests
     [InlineData("""{"packages":[],"analysisHealth":{"ProjectOutcomes":[{"Name":"P","Path":"P.csproj","Status":"analyzed","Reason":null}],"RestoreWarnings":[]}}""", "PackageAssetsPresent")]
     [InlineData("""{"packages":[],"analysisHealth":{"ProjectOutcomes":[],"RestoreWarnings":[null]}}""", "invalid analysis health")]
     [InlineData("""{"packages":[],"dependencyGraphs":[{"Project":"P","ProjectPath":"P.csproj","Target":"net10.0","Nodes":[],"Roots":["missing"],"Edges":[],"Warnings":[]}]}""", "invalid dependency graph references")]
+    [InlineData("""{"packages":[],"vulnerabilityAudit":{"CheckedAt":"2026-01-01T00:00:00Z","SourceCount":-1,"Findings":[],"Error":null}}""", "invalid vulnerability audit")]
+    [InlineData("""{"packages":[],"vulnerabilityAudit":{"CheckedAt":"2026-01-01T00:00:00Z","SourceCount":1,"Findings":[{"PackageId":"P","Version":"1","ProjectPath":"P.csproj","Framework":"net10.0","Severity":"High","Advisory":"javascript:alert(1)"}],"Error":null}}""", "invalid vulnerability audit")]
+    [InlineData("""{"packages":[],"vulnerabilityAudit":{"CheckedAt":"2026-01-01T00:00:00Z","SourceCount":1,"Findings":[]}}""", "Error")]
     public void Parse_RejectsUnsupportedOrMalformedReports(string json, string expectedMessage)
     {
         var exception = Assert.Throws<JsonException>(() => AnalysisDocument.Parse(Encoding.UTF8.GetBytes(json)));

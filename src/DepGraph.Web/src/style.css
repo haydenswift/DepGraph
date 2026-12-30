@@ -163,6 +163,9 @@ aside code {
 .node.package rect {
 	fill: #a78bfa;
 }
+.node.package.vulnerable rect {
+	fill: #f87171;
+}
 .node-content {
 	width: 100%;
 	height: 100%;
