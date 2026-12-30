@@ -91,8 +91,16 @@ public sealed class CSharpAnalyzerIntegrationTests
                 ?? throw new InvalidOperationException("Could not start the DepGraph CLI.");
             var stdout = process.StandardOutput.ReadToEndAsync();
             var stderr = process.StandardError.ReadToEndAsync();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            await process.WaitForExitAsync(timeout.Token);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                process.Kill(entireProcessTree: true);
+                Assert.Fail($"The DepGraph CLI did not exit in time.{Environment.NewLine}{await stdout}{await stderr}");
+            }
             var errorOutput = await stderr;
             Assert.True(process.ExitCode == 0, errorOutput);
             Assert.Contains("package skills written", await stdout, StringComparison.OrdinalIgnoreCase);

@@ -31,6 +31,10 @@ internal static class DotnetCommand
             RedirectStandardError = true,
             UseShellExecute = false
         };
+        // Reused MSBuild worker nodes inherit the redirected pipes and idle for ~15 minutes,
+        // which would stall ReadToEndAsync long after the command itself has finished.
+        startInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        startInfo.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
         foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
 
