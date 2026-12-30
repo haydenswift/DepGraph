@@ -98,7 +98,7 @@ stages:
         dependsOn: ApproveRelease
         environment: nuget-org
         pool:
-          vmImage: ubuntu-latest
+          vmImage: windows-latest
         strategy:
           runOnce:
             deploy:
@@ -106,11 +106,16 @@ stages:
                 - download: none
                 - download: current
                   artifact: nuget
-                - task: UseDotNet@2
+                - task: NuGetToolInstaller@1
                   inputs:
-                    packageType: sdk
-                    version: 10.0.x
-                - task: DotNetCoreCLI@2
+                    versionSpec: 7.6.0
+                - pwsh: |
+                    $packages = @(Get-ChildItem -LiteralPath (Join-Path $env:PIPELINE_WORKSPACE 'nuget') -Filter '*.nupkg' -File)
+                    if ($packages.Count -ne 1) {
+                      throw "Expected exactly one NuGet package, found $($packages.Count)."
+                    }
+                  displayName: Verify tested package artifact
+                - task: NuGetCommand@2
                   displayName: Push tested package to nuget.org
                   inputs:
                     command: push

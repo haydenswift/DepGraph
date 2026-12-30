@@ -56,6 +56,8 @@ the .NET, web and MCP tests, and smoke-tests the packed `DepGraph.Cli` tool in
 a temporary repository. The smoke test installs Python dependencies and checks
 the MCP server and dashboard; it does not download the OSV dataset. Manual
 runs on branches produce a `0.0.0-ci.<build-id>` artifact without publishing.
+The release job uses a Windows agent and NuGet 7.6 to publish with the API-key
+service connection.
 
 Before the first release:
 
