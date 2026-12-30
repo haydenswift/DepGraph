@@ -58,6 +58,33 @@ files; host permissions and approvals govern subsequent agent actions.
 
 ## Setup
 
+From the trusted target repository, run:
+
+```bash
+depgraph init --with-mcp
+```
+
+Python 3.11 or later, its `venv` and `pip` modules, and the .NET SDK are
+required. The command installs the MCP package bundled with the CLI into
+`.depgraph/mcp/venv`. Installing Python build requirements and dependencies may
+contact the configured Python package index; use approved package sources or
+an offline wheelhouse if required. A repeated run reuses a matching, working
+installation. Rebuilding the CLI with updated MCP source lets a subsequent
+`init --with-mcp` update the local installation.
+
+The command adds `depgraph` to the workspace-root `.mcp.json` while retaining
+other entries. It refuses to overwrite an existing `depgraph` entry with
+different settings; remove or rename that entry to use the managed setup.
+Existing configuration must be valid JSON without comments, trailing commas
+or duplicate properties; invalid files are not changed. The generated entry
+uses absolute paths for this machine and repository. Review it before
+committing or sharing it, and exclude `.depgraph/mcp` from version control.
+The host starts the server when needed; reload or restart the Copilot session
+after setup. `depgraph init` without `--with-mcp` does not install or
+configure the server.
+
+### Manual development setup
+
 Install Python 3.11 or later and the .NET SDK, then from the repository root:
 
 ```bash

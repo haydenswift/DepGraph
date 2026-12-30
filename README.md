@@ -27,7 +27,18 @@ dotnet build DepGraph.sln
 dotnet run --project src/DepGraph.Cli -- --help
 ```
 
-For the local MCP server, see [DepGraph MCP setup](src/DepGraph.Mcp/README.md).
+To initialize a trusted target repository and set up its local MCP server:
+
+```bash
+depgraph init --with-mcp
+```
+
+This requires Python 3.11 or later on `PATH` and may download Python
+dependencies from the configured package index. It writes a repository-local
+environment and adds a DepGraph entry to `.mcp.json`; the generated entry
+contains machine-specific paths, so review it before committing. For setup,
+conflict handling and the manual alternative, see
+[DepGraph MCP setup](src/DepGraph.Mcp/README.md).
 The dashboard's **Privacy & sources** page controls local OSV lookups and
 explicitly requested dataset downloads. These user-controlled settings are
 not administrator-enforced; see the MCP setup for privacy and source details.
