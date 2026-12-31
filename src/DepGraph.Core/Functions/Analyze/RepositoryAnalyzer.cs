@@ -28,6 +28,9 @@ public sealed class RepositoryAnalyzer
         }
             
         var paths = DepGraphPaths.FromRepository(rootDirectory);
+        var privacy = await PrivacySettings.ReadAsync(paths.RootDirectory);
+        if (!privacy.ResolutionSnapshotsEnabled)
+            progress?.Invoke("Resolution snapshot writing is disabled; existing snapshots were not updated and may be stale.");
         AnalysisEvidence evidence;
         try
         {
@@ -35,6 +38,8 @@ public sealed class RepositoryAnalyzer
         }
         catch (RestoreFailedException error)
         {
+            if (!privacy.ResolutionSnapshotsEnabled)
+                throw;
             var failurePath = Path.Combine(paths.ReportsDirectory, "failed-resolution-snapshot.json");
             ValidateSnapshotPath(paths, failurePath);
             Directory.CreateDirectory(paths.ReportsDirectory);
@@ -56,7 +61,7 @@ public sealed class RepositoryAnalyzer
             progress?.Invoke($"Local OSV check incomplete: {audit.Error}");
         var report = LegacyReportBuilder.Build(evidence, paths.RootDirectory, audit);
         var snapshotPath = Path.Combine(paths.ReportsDirectory, "resolution-snapshot.json");
-        if (evidence.ResolutionSnapshot is not null)
+        if (privacy.ResolutionSnapshotsEnabled && evidence.ResolutionSnapshot is not null)
             ValidateSnapshotPath(paths, snapshotPath);
         var skillWriter = new PackageSkillWriter();
         var destinations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -77,7 +82,7 @@ public sealed class RepositoryAnalyzer
         }
 
         Directory.CreateDirectory(paths.ReportsDirectory);
-        if (evidence.ResolutionSnapshot is not null)
+        if (privacy.ResolutionSnapshotsEnabled && evidence.ResolutionSnapshot is not null)
         {
             ValidateSnapshotPath(paths, snapshotPath);
             await WriteJsonAsync(snapshotPath, evidence.ResolutionSnapshot, new JsonSerializerOptions(JsonSerializerDefaults.Web)

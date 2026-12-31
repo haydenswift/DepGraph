@@ -8,7 +8,7 @@ import {
 } from "../../../privacy";
 import styles from "./PrivacyView.module.css";
 
-const advisorySettings = {
+const settings = {
 	osvLookupEnabled: {
 		title: "Local advisory lookups",
 		description:
@@ -19,14 +19,50 @@ const advisorySettings = {
 		description:
 			"Disabled by default. Allow downloads when you request them; the source can see your IP address and connection metadata.",
 	},
+	resolutionSnapshotsEnabled: {
+		title: "Write resolution snapshots",
+		description:
+			"Save successful and failed restore snapshots during analysis. Disabling this leaves existing snapshots unchanged; they may become stale.",
+	},
+	externalNugetCacheEnabled: {
+		title: "Allow external NuGet cache access",
+		description:
+			"Allow remediation to read explicitly supplied package caches outside this repository.",
+	},
+	mcpDependencyPathsEnabled: {
+		title: "Dependency paths",
+		description: "Allow the MCP tool to run dotnet nuget why.",
+	},
+	mcpAdvisoryLookupEnabled: {
+		title: "Advisory lookup",
+		description: "Allow the MCP tool to query the local OSV dataset.",
+	},
+	mcpResolutionComparisonEnabled: {
+		title: "Resolution comparison",
+		description: "Allow the MCP tool to compare saved snapshots.",
+	},
+	mcpShippingInspectionEnabled: {
+		title: "Shipping inspection",
+		description: "Allow the MCP tool to inspect existing publish artifacts.",
+	},
+	mcpRemediationEnabled: {
+		title: "Remediation candidates",
+		description:
+			"Allow the MCP tool to analyze supplied snapshots and package cache metadata. Local advisory lookups must also be enabled.",
+	},
 } satisfies Record<
-	"osvLookupEnabled" | "osvDownloadEnabled",
+	keyof PrivacySettings,
 	{ title: string; description: string }
 >;
 
-const advisorySettingKeys = Object.keys(advisorySettings) as Array<
-	keyof typeof advisorySettings
->;
+const advisorySettingKeys = ["osvLookupEnabled", "osvDownloadEnabled"] as const;
+const mcpSettingKeys = [
+	"mcpDependencyPathsEnabled",
+	"mcpAdvisoryLookupEnabled",
+	"mcpResolutionComparisonEnabled",
+	"mcpShippingInspectionEnabled",
+	"mcpRemediationEnabled",
+] as const;
 
 export function PrivacyView() {
 	const token = document
@@ -111,6 +147,31 @@ export function PrivacyView() {
 			(key) => draft[key] !== status.settings[key],
 		);
 
+	function renderSettings(keys: readonly (keyof PrivacySettings)[]) {
+		if (!draft) return null;
+		return (
+			<div className={styles.settings}>
+				{keys.map((key) => (
+					<label className={styles.setting} key={key}>
+						<span className={styles.settingCopy}>
+							<strong>{settings[key].title}</strong>
+							<span>{settings[key].description}</span>
+						</span>
+						<input
+							type="checkbox"
+							checked={draft[key]}
+							disabled={busy}
+							onChange={(event) => {
+								setDraft({ ...draft, [key]: event.target.checked });
+								setMessage("");
+							}}
+						/>
+					</label>
+				))}
+			</div>
+		);
+	}
+
 	return (
 		<section className={styles.privacy} aria-labelledby="privacy-title">
 			<header className={styles.pageHeader}>
@@ -169,25 +230,7 @@ export function PrivacyView() {
 									dataset.
 								</p>
 							</div>
-							<div className={styles.settings}>
-								{advisorySettingKeys.map((key) => (
-									<label className={styles.setting} key={key}>
-										<span className={styles.settingCopy}>
-											<strong>{advisorySettings[key].title}</strong>
-											<span>{advisorySettings[key].description}</span>
-										</span>
-										<input
-											type="checkbox"
-											checked={draft[key]}
-											disabled={busy}
-											onChange={(event) => {
-												setDraft({ ...draft, [key]: event.target.checked });
-												setMessage("");
-											}}
-										/>
-									</label>
-								))}
-							</div>
+							{renderSettings(advisorySettingKeys)}
 							<div className={styles.dataset}>
 								<div>
 									<h4>Local dataset</h4>
@@ -222,6 +265,49 @@ export function PrivacyView() {
 							</div>
 						</section>
 					)}
+					{draft && status && (
+						<>
+							<section
+								className={styles.group}
+								aria-labelledby="snapshots-title"
+							>
+								<div className={styles.groupHeading}>
+									<h3 id="snapshots-title">Resolution snapshots</h3>
+									<p>Control the restore evidence saved during analysis.</p>
+								</div>
+								<div>
+									{renderSettings(["resolutionSnapshotsEnabled"])}
+									<p className={styles.information}>
+										Snapshots can contain sensitive paths and diagnostics.
+										Comparison and remediation require saved snapshots. Other
+										analysis reports and package skills are still written.
+									</p>
+								</div>
+							</section>
+							<section className={styles.group} aria-labelledby="cache-title">
+								<div className={styles.groupHeading}>
+									<h3 id="cache-title">NuGet package cache</h3>
+									<p>Control remediation access outside this repository.</p>
+								</div>
+								{renderSettings(["externalNugetCacheEnabled"])}
+							</section>
+							<section className={styles.group} aria-labelledby="mcp-title">
+								<div className={styles.groupHeading}>
+									<h3 id="mcp-title">MCP tools</h3>
+									<p>Allow individual tools to be called by MCP clients.</p>
+								</div>
+								<div>
+									{renderSettings(mcpSettingKeys)}
+									<p className={styles.information}>
+										MCP clients may send tool results to their configured model
+										provider. Review host permissions and results before
+										sharing. Disabling a tool does not prevent other programs
+										from accessing the same files or commands.
+									</p>
+								</div>
+							</section>
+						</>
+					)}
 					<section className={styles.group} aria-labelledby="paths-title">
 						<div className={styles.groupHeading}>
 							<h3 id="paths-title">Dependency paths</h3>
@@ -230,9 +316,11 @@ export function PrivacyView() {
 							</p>
 						</div>
 						<p className={styles.information}>
-							<code>dotnet nuget why</code> can evaluate project code, access
-							files, and contact configured NuGet sources. These settings do not
-							restrict it; use only trusted repositories.
+							Analysis runs restore; the dependency paths MCP tool runs{" "}
+							<code>dotnet nuget why</code>. Both can evaluate project code,
+							access files, and contact configured NuGet sources. MCP controls
+							do not restrict analysis or sandbox these commands. Use only
+							trusted repositories.
 						</p>
 					</section>
 				</>

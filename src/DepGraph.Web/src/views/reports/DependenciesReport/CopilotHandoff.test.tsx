@@ -22,12 +22,27 @@ it("creates a reviewable VS Code prompt without embedding repository evidence", 
 	expect(link.searchParams.get("prompt")).toBe(result?.prompt);
 	expect(result?.prompt).toContain("Example.Package");
 	expect(result?.prompt).toContain("1.2.3");
-	expect(result?.prompt).toContain("Start with a read-only plan");
+	expect(result?.prompt).toContain("wait for confirmation");
+	for (const tool of [
+		"lookup_osv_advisories",
+		"get_dependency_paths",
+		"compare_dependency_resolutions",
+		"inspect_shipping_artifacts",
+		"find_remediating_parent_versions",
+	])
+		expect(result?.prompt).toContain(tool);
 	expect(result?.prompt).toContain(
-		"lookup reads the local OSV dataset without network access, so it does not require network approval",
+		"Do not invent missing inputs, bypass disabled tools",
 	);
 	expect(result?.prompt).toContain(
-		"Do not edit files, run commands, access the network, or call get_dependency_paths without my approval",
+		"can evaluate project code, write files and access configured sources",
+	);
+	expect(result?.prompt).toContain("unknown breaking changes");
+	expect(result?.prompt).toContain(
+		"tested snapshots from untested cache metadata",
+	);
+	expect(result?.prompt).toContain(
+		"ask for my approval before making package upgrades or code changes",
 	);
 	expect(result?.uri).not.toContain("private");
 	expect(result?.uri).not.toContain("example.test");

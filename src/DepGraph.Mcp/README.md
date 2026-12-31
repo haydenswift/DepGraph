@@ -38,14 +38,32 @@ provenance is not verified; validate your mirror and file independently.
 The dashboard reports the local file modification time, not OSV publication
 time. Refresh periodically and consult the referenced advisories.
 
+The page also controls resolution snapshot writing, access to explicitly
+supplied NuGet caches outside the repository, and each individual MCP tool.
+These new controls default to enabled, including for existing settings files,
+to preserve current behavior. Saving settings takes effect for subsequent MCP
+tool calls without restarting the server. Disabled tools remain listed but
+return an error when called. Disabling external-cache access still permits
+repository-local caches; resolved symlink targets must also be inside the
+repository. Advisory lookup and remediation additionally require local OSV
+lookups to be enabled.
+
+Disabling snapshot writing stops both successful and failed restore snapshots
+on subsequent analyses. Existing snapshots are not deleted or updated, and may
+be stale. Other analysis reports and skills are still written. Snapshots can
+contain sensitive paths and diagnostics; MCP clients may send tool outputs to
+their configured model provider.
+
 These settings are user-controlled, not administrator-enforced policy.
 The dashboard protects its local API with a session token and origin checks;
 a process with access to that token can call the refresh endpoint without the
 dashboard confirmation. Use operating-system and network controls if stronger
-enforcement is required. Neither these settings nor the MCP server sandbox
-`dotnet nuget why`, which can independently run build logic and access the
-network. C# analysis also checks its resolved NuGet versions against this
-local dataset; run analysis again after refreshing it to update graph findings.
+enforcement is required. Disabling an MCP tool does not prevent other programs
+from accessing the same files or commands. Neither these settings nor the MCP
+server sandbox `dotnet nuget why` or the restore run by analysis; those
+commands can independently run build logic and access the network. C# analysis
+also checks its resolved NuGet versions against this local dataset; run
+analysis again after refreshing it to update graph findings.
 Missing, disabled, malformed or unsupported data is reported as incomplete.
 
 Select an affected package in the dependency graph and choose **Investigate
@@ -55,8 +73,12 @@ paths or advisory details. URL handlers and system logs may record its
 contents. Open the intended repository in VS Code and verify the selected
 workspace and prompt before sending. Copilot may obtain additional context via
 MCP and may send prompts and tool results to the configured model provider.
-The handoff requests a read-only plan and does not itself run tools or edit
-files; host permissions and approvals govern subsequent agent actions.
+The handoff requests a proposed resolution plan and approval before changes or
+verification. After workspace confirmation, it asks Copilot to use applicable
+enabled DepGraph tools when their inputs exist. The dependency-path tool can
+run build logic, write files and access configured sources; host permissions
+and approvals govern its use. The handoff itself does not run tools or edit
+files.
 
 ## Setup
 
@@ -236,7 +258,8 @@ or both:
 ```
 
 Snapshot paths must be inside the repository. The explicitly selected cache can
-be outside it; the server reads only matching package/version directories and
+be outside it when external NuGet cache access is enabled in Privacy & sources;
+the server reads only matching package/version directories and
 their `.nuspec` files, rejecting symlink escapes from the selected cache. The
 tool reads local files only: it does not edit repositories, run restores,
 download metadata or contact package feeds. Create candidate snapshots

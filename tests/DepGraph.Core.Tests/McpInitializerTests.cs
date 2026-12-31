@@ -267,6 +267,7 @@ public sealed class McpInitializerTests
                                         File.Exists(Path.Combine(package, "depgraph_mcp", "resolutions.py")) &&
                                         File.Exists(Path.Combine(package, "depgraph_mcp", "shipping.py")) &&
                                         File.Exists(Path.Combine(package, "depgraph_mcp", "remediation.py")) &&
+                                        File.Exists(Path.Combine(package, "depgraph_mcp", "privacy.py")) &&
                                         File.Exists(Path.Combine(package, "depgraph_mcp", "nuget_cache.py"));
                 DuringInstall?.Invoke();
                 if (FailInstall)

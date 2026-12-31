@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 from pathlib import Path
 import shutil
@@ -90,6 +91,42 @@ class DependencyPathTests(unittest.IsolatedAsyncioTestCase):
             result = await client.call_tool("get_dependency_paths", {"package_id": "-invalid"})
             self.assertTrue(result.is_error)
             self.assertIn("valid NuGet package ID", result.content[0].text)
+
+    async def test_mcp_tool_switches_apply_without_restarting_the_server(self):
+        controls = [
+            ("mcpDependencyPathsEnabled", "get_dependency_paths", {"package_id": "Example"}),
+            ("mcpAdvisoryLookupEnabled", "lookup_osv_advisories", {"package_id": "Example", "version": "1.0"}),
+            ("mcpResolutionComparisonEnabled", "compare_dependency_resolutions",
+             {"before_path": "missing", "after_path": "missing"}),
+            ("mcpShippingInspectionEnabled", "inspect_shipping_artifacts",
+             {"publish_directory": ".", "package_id": "Example"}),
+            ("mcpRemediationEnabled", "find_remediating_parent_versions",
+             {"baseline_path": "missing", "package_id": "Example", "advisory_id": "OSV-1"}),
+        ]
+        settings_dir = self.root / ".depgraph"
+        settings_dir.mkdir()
+        settings_path = settings_dir / "privacy.json"
+        settings = {"osvLookupEnabled": True, "osvDownloadEnabled": False}
+        settings.update({key: False for key, _, _ in controls})
+        settings_path.write_text(json.dumps(settings))
+        async with Client(create_server(self.root)) as client:
+            for _, tool, args in controls:
+                with self.subTest(tool=tool):
+                    result = await client.call_tool(tool, args)
+                    self.assertTrue(result.is_error)
+                    self.assertIn("disabled in Privacy & sources", result.content[0].text)
+            settings["mcpResolutionComparisonEnabled"] = True
+            settings_path.write_text(json.dumps(settings))
+            result = await client.call_tool("compare_dependency_resolutions",
+                                            {"before_path": "missing", "after_path": "missing"})
+            self.assertTrue(result.is_error)
+            self.assertNotIn("disabled in Privacy & sources", result.content[0].text)
+            settings["mcpResolutionComparisonEnabled"] = "true"
+            settings_path.write_text(json.dumps(settings))
+            invalid = await client.call_tool("compare_dependency_resolutions",
+                                             {"before_path": "missing", "after_path": "missing"})
+            self.assertTrue(invalid.is_error)
+            self.assertIn("Privacy settings are invalid", invalid.content[0].text)
 
     async def test_mcp_reports_timeout_as_tool_error(self):
         real_exec = asyncio.create_subprocess_exec

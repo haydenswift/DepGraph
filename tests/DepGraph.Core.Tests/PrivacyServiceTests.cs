@@ -60,6 +60,37 @@ public sealed class PrivacyServiceTests
         finally { repository.Delete(recursive: true); }
     }
 
+    [Fact]
+    public async Task LegacySettingsUseExistingBehaviorAndNewControlsPersist()
+    {
+        var repository = Directory.CreateTempSubdirectory("depgraph-privacy-migration-");
+        try
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(repository.FullName, ".depgraph"));
+            var path = Path.Combine(directory.FullName, "privacy.json");
+            await File.WriteAllTextAsync(path, """{"osvLookupEnabled":false,"osvDownloadEnabled":true}""");
+            using var client = new HttpClient(new FakeHandler());
+            var service = new PrivacyService(repository.FullName, client);
+            var old = (await service.GetAsync(default)).Settings;
+            Assert.False(old.OsvLookupEnabled);
+            Assert.True(old.ResolutionSnapshotsEnabled);
+            Assert.True(old.ExternalNugetCacheEnabled);
+            Assert.True(old.McpRemediationEnabled);
+            var changed = old with
+            {
+                ResolutionSnapshotsEnabled = false,
+                ExternalNugetCacheEnabled = false,
+                McpRemediationEnabled = false
+            };
+            await service.SaveAsync(changed, default);
+            Assert.Equal(changed, (await new PrivacyService(repository.FullName, client).GetAsync(default)).Settings);
+            await File.WriteAllTextAsync(path,
+                """{"osvLookupEnabled":true,"osvDownloadEnabled":false,"mcpRemediationEnabled":"false"}""");
+            await Assert.ThrowsAsync<InvalidDataException>(() => service.GetAsync(default));
+        }
+        finally { repository.Delete(recursive: true); }
+    }
+
     private static byte[] Archive(string record)
     {
         using var buffer = new MemoryStream();

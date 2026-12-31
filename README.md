@@ -97,6 +97,8 @@ analysis if you want to compare restores. If restore fails, analysis writes
 `.depgraph/reports/failed-resolution-snapshot.json` without replacing the last
 successful snapshot or report. Snapshots can contain sensitive paths, warnings
 and dependency information; review them before sharing.
+Snapshot writing can be disabled in **Privacy & sources**. This does not remove
+existing snapshots, which may then be stale, or disable other analysis output.
 For each package, the orchestrator writes
 `.depgraph/knowledge/<ecosystem>/<package>/SKILL.md` and a legacy-compatible
 `.depgraph/reports/analysis.json`. Skills include recorded versions, usage,
@@ -202,24 +204,9 @@ reported advisory; select a package to inspect its affected versions and links.
 Other packages are not necessarily safe. Run analysis again to add advisory
 data to reports generated before this feature.
 
-Latest-stable-version lookup is **disabled by default**. To enable it, add
-`"latestStableLookup": true` to the existing `.depgraph/config.json` file.
-On the next analysis, DepGraph queries enabled package sources from the NuGet
-configuration effective at the solution directory, respecting package source
-mapping. Package IDs are disclosed to the permitted sources. Authenticated
-feeds may require additional credential-provider setup. Project-specific NuGet
-configurations below the solution directory are not checked.
-
-Each package skill reports the latest listed stable version **per source** and
-the lookup time. Its package-details summary reports multiple resolved versions
-when the project/target graphs disagree; the individual versions follow below.
-NuGet may use its HTTP metadata cache (up to one hour); source
-metadata itself may be stale. Missing, unmapped, inaccessible or timed-out
-sources are reported as unknown, not as evidence that no newer version exists.
-The result does not establish a safe fix, framework compatibility or a
-recommended upgrade. Set the option to `false` to disable these lookups.
-`depgraph init` rewrites `.depgraph/config.json`, so reapply the option after
-reinitializing.
+Latest-stable-version lookup described in earlier documentation is not
+implemented in the current analyzer. The `latestStableLookup` configuration
+option has no effect.
 
 Select **Plan resolution** on an affected package to open a read-only workspace
 with its advisories, observed usage, dependency paths and suggested investigation

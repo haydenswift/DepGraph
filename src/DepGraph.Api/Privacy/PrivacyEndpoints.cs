@@ -11,8 +11,8 @@ internal static class PrivacyEndpoints
     {
         app.MapGet("/api/privacy", async (PrivacyService service, ILoggerFactory logger, CancellationToken cancellationToken) =>
             await Execute(() => service.GetAsync(cancellationToken), logger));
-        app.MapPut("/api/privacy", async (PrivacySettings settings, PrivacyService service, ILoggerFactory logger, CancellationToken cancellationToken) =>
-            await Execute(() => service.SaveAsync(settings, cancellationToken), logger));
+        app.MapPut("/api/privacy", async (JsonElement settings, PrivacyService service, ILoggerFactory logger, CancellationToken cancellationToken) =>
+            await Execute(() => service.UpdateAsync(settings, cancellationToken), logger));
         app.MapPost("/api/privacy/osv/refresh", async (PrivacyService service, ILoggerFactory logger, CancellationToken cancellationToken) =>
             await Execute(() => service.RefreshAsync(cancellationToken), logger));
     }

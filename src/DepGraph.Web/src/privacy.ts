@@ -1,6 +1,13 @@
 export interface PrivacySettings {
 	osvLookupEnabled: boolean;
 	osvDownloadEnabled: boolean;
+	resolutionSnapshotsEnabled: boolean;
+	externalNugetCacheEnabled: boolean;
+	mcpDependencyPathsEnabled: boolean;
+	mcpAdvisoryLookupEnabled: boolean;
+	mcpResolutionComparisonEnabled: boolean;
+	mcpShippingInspectionEnabled: boolean;
+	mcpRemediationEnabled: boolean;
 }
 
 export interface PrivacyStatus {
@@ -43,6 +50,13 @@ async function request(
 		!isRecord(result.settings) ||
 		typeof result.settings.osvLookupEnabled !== "boolean" ||
 		typeof result.settings.osvDownloadEnabled !== "boolean" ||
+		typeof result.settings.resolutionSnapshotsEnabled !== "boolean" ||
+		typeof result.settings.externalNugetCacheEnabled !== "boolean" ||
+		typeof result.settings.mcpDependencyPathsEnabled !== "boolean" ||
+		typeof result.settings.mcpAdvisoryLookupEnabled !== "boolean" ||
+		typeof result.settings.mcpResolutionComparisonEnabled !== "boolean" ||
+		typeof result.settings.mcpShippingInspectionEnabled !== "boolean" ||
+		typeof result.settings.mcpRemediationEnabled !== "boolean" ||
 		typeof result.datasetAvailable !== "boolean" ||
 		!(
 			result.datasetUpdatedAt === null ||
@@ -54,6 +68,15 @@ async function request(
 		settings: {
 			osvLookupEnabled: result.settings.osvLookupEnabled,
 			osvDownloadEnabled: result.settings.osvDownloadEnabled,
+			resolutionSnapshotsEnabled: result.settings.resolutionSnapshotsEnabled,
+			externalNugetCacheEnabled: result.settings.externalNugetCacheEnabled,
+			mcpDependencyPathsEnabled: result.settings.mcpDependencyPathsEnabled,
+			mcpAdvisoryLookupEnabled: result.settings.mcpAdvisoryLookupEnabled,
+			mcpResolutionComparisonEnabled:
+				result.settings.mcpResolutionComparisonEnabled,
+			mcpShippingInspectionEnabled:
+				result.settings.mcpShippingInspectionEnabled,
+			mcpRemediationEnabled: result.settings.mcpRemediationEnabled,
 		},
 		datasetAvailable: result.datasetAvailable,
 		datasetUpdatedAt: result.datasetUpdatedAt,

@@ -11,6 +11,16 @@ from .resolutions import ComparisonResult, ResolutionError, compare_dependency_r
 from .shipping import ShippingError, ShippingInspection, inspect_shipping_artifacts
 from .nuget_cache import CacheError
 from .remediation import RemediationError, RemediationResult, find_remediating_parent_versions
+from .privacy import PrivacyError, read_privacy_settings
+
+
+def _require_tool(root: Path, setting: str) -> None:
+    try:
+        enabled = read_privacy_settings(root)[setting]
+    except PrivacyError as error:
+        raise ToolError(str(error)) from error
+    if not enabled:
+        raise ToolError("This MCP tool is disabled in Privacy & sources.")
 
 
 def create_server(root: Path) -> MCPServer:
@@ -32,6 +42,7 @@ def create_server(root: Path) -> MCPServer:
         repository; omit it to let dotnet select one in the repository root.
         framework is an optional target framework. Run only on a trusted repository.
         """
+        await asyncio.to_thread(_require_tool, root, "mcpDependencyPathsEnabled")
         try:
             return await get_dependency_paths(root, package_id, project_or_solution, framework)
         except DependencyPathError as error:
@@ -45,6 +56,7 @@ def create_server(root: Path) -> MCPServer:
 
         Unknown and unmatched results do not prove safety. Review advisory ranges and freshness.
         """
+        await asyncio.to_thread(_require_tool, root, "mcpAdvisoryLookupEnabled")
         try:
             return await asyncio.to_thread(lookup_advisories, root, package_id, version)
         except AdvisoryError as error:
@@ -56,6 +68,7 @@ def create_server(root: Path) -> MCPServer:
 
         This reads files only; it does not restore projects or establish deployment status.
         """
+        await asyncio.to_thread(_require_tool, root, "mcpResolutionComparisonEnabled")
         try:
             return await asyncio.to_thread(compare_dependency_resolutions, root, before_path, after_path)
         except ResolutionError as error:
@@ -76,6 +89,7 @@ def create_server(root: Path) -> MCPServer:
         files must also be inside the publish directory. Optional restore and shared
         framework manifests are supplied explicitly. Results do not prove deployment.
         """
+        await asyncio.to_thread(_require_tool, root, "mcpShippingInspectionEnabled")
         try:
             return await asyncio.to_thread(
                 inspect_shipping_artifacts, root, publish_directory, package_id,
@@ -98,12 +112,13 @@ def create_server(root: Path) -> MCPServer:
         can be elsewhere. This never runs restore, edits files, or downloads data.
         Only supplied snapshots are tested; cached versions are unverified metadata.
         """
+        await asyncio.to_thread(_require_tool, root, "mcpRemediationEnabled")
         try:
             return await asyncio.to_thread(
                 find_remediating_parent_versions, root, baseline_path, package_id, advisory_id,
                 candidate_paths or [], package_cache_directory,
             )
-        except (RemediationError, ResolutionError, AdvisoryError, CacheError) as error:
+        except (RemediationError, ResolutionError, AdvisoryError, CacheError, PrivacyError) as error:
             raise ToolError(str(error)) from error
 
     return server

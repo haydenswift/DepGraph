@@ -4,7 +4,17 @@ import { getPrivacy, refreshOsv, savePrivacy } from "./privacy";
 afterEach(() => vi.unstubAllGlobals());
 
 it("saves settings and explicitly refreshes through the authenticated local API", async () => {
-	const settings = { osvLookupEnabled: true, osvDownloadEnabled: true };
+	const settings = {
+		osvLookupEnabled: true,
+		osvDownloadEnabled: true,
+		resolutionSnapshotsEnabled: false,
+		externalNugetCacheEnabled: false,
+		mcpDependencyPathsEnabled: true,
+		mcpAdvisoryLookupEnabled: true,
+		mcpResolutionComparisonEnabled: true,
+		mcpShippingInspectionEnabled: true,
+		mcpRemediationEnabled: false,
+	};
 	const status = { settings, datasetAvailable: false, datasetUpdatedAt: null };
 	const fetch = vi
 		.fn()

@@ -31,11 +31,18 @@ public sealed class DashboardServerTests
             Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
             Assert.Contains("disabled", await blocked.Content.ReadAsStringAsync());
             using var saved = await client.PutAsJsonAsync("/api/privacy",
-                new { osvLookupEnabled = false, osvDownloadEnabled = false });
+                new { osvLookupEnabled = false, osvDownloadEnabled = false, mcpRemediationEnabled = false });
             Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
             using var status = JsonDocument.Parse(await client.GetStringAsync("/api/privacy"));
             Assert.False(status.RootElement.GetProperty("settings").GetProperty("osvLookupEnabled").GetBoolean());
+            Assert.False(status.RootElement.GetProperty("settings").GetProperty("mcpRemediationEnabled").GetBoolean());
+            Assert.True(status.RootElement.GetProperty("settings").GetProperty("externalNugetCacheEnabled").GetBoolean());
             Assert.False(status.RootElement.GetProperty("datasetAvailable").GetBoolean());
+            using var legacySave = await client.PutAsJsonAsync("/api/privacy",
+                new { osvLookupEnabled = true, osvDownloadEnabled = false });
+            Assert.Equal(HttpStatusCode.OK, legacySave.StatusCode);
+            using var afterLegacySave = JsonDocument.Parse(await client.GetStringAsync("/api/privacy"));
+            Assert.False(afterLegacySave.RootElement.GetProperty("settings").GetProperty("mcpRemediationEnabled").GetBoolean());
         }
         finally { repository.Delete(recursive: true); }
     }

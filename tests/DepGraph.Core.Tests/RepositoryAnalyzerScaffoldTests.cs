@@ -107,6 +107,33 @@ public sealed class RepositoryAnalyzerScaffoldTests
         Assert.Contains("failed", error.Message);
     }
 
+    [Fact]
+    public async Task DisabledSnapshotsLeaveExistingSuccessAndFailureEvidenceUnchanged()
+    {
+        var root = Directory.CreateTempSubdirectory("depgraph-snapshot-privacy-");
+        try
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(root.FullName, ".depgraph"));
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "privacy.json"),
+                """{"osvLookupEnabled":true,"osvDownloadEnabled":false,"resolutionSnapshotsEnabled":false}""");
+            var reports = Directory.CreateDirectory(Path.Combine(directory.FullName, "reports"));
+            var successPath = Path.Combine(reports.FullName, "resolution-snapshot.json");
+            var failurePath = Path.Combine(reports.FullName, "failed-resolution-snapshot.json");
+            await File.WriteAllTextAsync(successPath, "old success");
+            await File.WriteAllTextAsync(failurePath, "old failure");
+            var progress = new List<string>();
+            await new RepositoryAnalyzer(new RecordingSourceAnalyzer(includeSnapshot: true))
+                .AnalyzeAsync(root.FullName, null, false, progress.Add);
+            Assert.Equal("old success", await File.ReadAllTextAsync(successPath));
+            Assert.True(File.Exists(Path.Combine(reports.FullName, "analysis.json")));
+            Assert.Contains(progress, message => message.Contains("may be stale", StringComparison.Ordinal));
+            await Assert.ThrowsAsync<RestoreFailedException>(() =>
+                new RepositoryAnalyzer(new RestoreFailureSourceAnalyzer()).AnalyzeAsync(root.FullName, null, false));
+            Assert.Equal("old failure", await File.ReadAllTextAsync(failurePath));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
     [Theory]
     [InlineData("python")]
     [InlineData("typescript")]
@@ -122,7 +149,7 @@ public sealed class RepositoryAnalyzerScaffoldTests
         await Assert.ThrowsAsync<NotImplementedException>(() => analyzer.AnalyzeAsync("repository", null, null));
     }
 
-    private sealed class RecordingSourceAnalyzer(IReadOnlyList<EvidencePackage>? packages = null) : ISourceAnalyzer
+    private sealed class RecordingSourceAnalyzer(IReadOnlyList<EvidencePackage>? packages = null, bool includeSnapshot = false) : ISourceAnalyzer
     {
         public string? RootDirectory { get; private set; }
         public string? EntryPoint { get; private set; }
@@ -134,7 +161,12 @@ public sealed class RepositoryAnalyzerScaffoldTests
             return Task.FromResult(new AnalysisEvidence(
                 1, new(DateTimeOffset.UtcNow, "Example.sln", [new("test", "test", null)]),
                 new("complete", []), new("complete", []), new("complete", packages ?? []),
-                new("unavailable", []), []));
+                new("unavailable", []), [])
+            {
+                ResolutionSnapshot = includeSnapshot
+                    ? new(1, DateTimeOffset.UtcNow, "Example.sln", "complete", "success", 0, [], [], [], [])
+                    : null
+            });
         }
     }
 
@@ -142,5 +174,11 @@ public sealed class RepositoryAnalyzerScaffoldTests
     {
         public Task<AnalysisEvidence> AnalyzeAsync(string rootDirectory, string? entryPoint, Action<string>? progress) =>
             throw new InvalidOperationException("Analysis failed.");
+    }
+
+    private sealed class RestoreFailureSourceAnalyzer : ISourceAnalyzer
+    {
+        public Task<AnalysisEvidence> AnalyzeAsync(string rootDirectory, string? entryPoint, Action<string>? progress) =>
+            throw new RestoreFailedException(Path.Combine(rootDirectory, "Example.sln"), 1, "failed", "", []);
     }
 }

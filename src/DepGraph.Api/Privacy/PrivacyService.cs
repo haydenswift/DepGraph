@@ -1,10 +1,10 @@
 using System.IO.Compression;
 using System.Net;
 using System.Text.Json;
+using DepGraph.Core;
 
 namespace DepGraph.Api.Privacy;
 
-internal sealed record PrivacySettings(bool OsvLookupEnabled, bool OsvDownloadEnabled);
 internal sealed record PrivacyStatus(PrivacySettings Settings, bool DatasetAvailable, DateTimeOffset? DatasetUpdatedAt);
 
 internal sealed class PrivacyService(string repository, HttpClient httpClient)
@@ -30,18 +30,35 @@ internal sealed class PrivacyService(string repository, HttpClient httpClient)
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            Directory.CreateDirectory(_directory);
-            var temporary = Path.Combine(_directory, $".privacy-{Guid.NewGuid():N}.tmp");
-            try
-            {
-                await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    await JsonSerializer.SerializeAsync(stream, settings, JsonOptions, cancellationToken);
-                File.Move(temporary, SettingsPath, true);
-            }
-            finally { File.Delete(temporary); }
+            await WriteSettingsAsync(settings, cancellationToken);
             return await GetStatusAsync(cancellationToken);
         }
         finally { _gate.Release(); }
+    }
+
+    public async Task<PrivacyStatus> UpdateAsync(JsonElement update, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var settings = (await PrivacySettings.ReadAsync(repository, cancellationToken)).ApplyUpdate(update);
+            await WriteSettingsAsync(settings, cancellationToken);
+            return await GetStatusAsync(cancellationToken);
+        }
+        finally { _gate.Release(); }
+    }
+
+    private async Task WriteSettingsAsync(PrivacySettings settings, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(_directory);
+        var temporary = Path.Combine(_directory, $".privacy-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                await JsonSerializer.SerializeAsync(stream, settings, JsonOptions, cancellationToken);
+            File.Move(temporary, SettingsPath, true);
+        }
+        finally { File.Delete(temporary); }
     }
 
     public async Task<PrivacyStatus> RefreshAsync(CancellationToken cancellationToken)
@@ -49,7 +66,7 @@ internal sealed class PrivacyService(string repository, HttpClient httpClient)
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            if (!(await ReadSettingsAsync(cancellationToken)).OsvDownloadEnabled)
+            if (!(await PrivacySettings.ReadAsync(repository, cancellationToken)).OsvDownloadEnabled)
                 throw new InvalidOperationException("OSV dataset downloads are disabled in Privacy & sources.");
 
             var directory = Path.GetDirectoryName(ArchivePath)!;
@@ -104,28 +121,9 @@ internal sealed class PrivacyService(string repository, HttpClient httpClient)
 
     private async Task<PrivacyStatus> GetStatusAsync(CancellationToken cancellationToken)
     {
-        var settings = await ReadSettingsAsync(cancellationToken);
+        var settings = await PrivacySettings.ReadAsync(repository, cancellationToken);
         var file = new FileInfo(ArchivePath);
         return new PrivacyStatus(settings, file.Exists, file.Exists ? file.LastWriteTimeUtc : null);
     }
 
-    private async Task<PrivacySettings> ReadSettingsAsync(CancellationToken cancellationToken)
-    {
-        FileStream stream;
-        try { stream = File.OpenRead(SettingsPath); }
-        catch (FileNotFoundException) { return new PrivacySettings(true, false); }
-        catch (DirectoryNotFoundException) { return new PrivacySettings(true, false); }
-        await using (stream)
-        {
-            using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-            var root = json.RootElement;
-            if (root.ValueKind != JsonValueKind.Object ||
-                !root.TryGetProperty("osvLookupEnabled", out var lookup) ||
-                lookup.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
-                !root.TryGetProperty("osvDownloadEnabled", out var download) ||
-                download.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new InvalidDataException("Privacy settings are invalid. Correct or remove .depgraph/privacy.json.");
-            return new PrivacySettings(lookup.GetBoolean(), download.GetBoolean());
-        }
-    }
 }

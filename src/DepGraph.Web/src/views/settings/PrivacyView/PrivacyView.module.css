@@ -154,6 +154,10 @@
 	margin: 0;
 }
 
+.settings + .information {
+	margin-top: 1rem;
+}
+
 .notice,
 .message,
 .error {

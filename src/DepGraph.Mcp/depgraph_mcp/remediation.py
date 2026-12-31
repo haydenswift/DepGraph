@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from .advisories import AdvisoryError, _version, lookup_advisories_batch
 from .dependency_paths import valid_package_id
 from .nuget_cache import CacheError, CachedPackage, inspect_cached_package, resolve_cache
+from .privacy import read_privacy_settings
 from .resolutions import Graph, GraphComparison, ResolutionError, Snapshot, _graph_key, _load, compare_snapshots
 
 _MAX_CANDIDATES = 12
@@ -443,6 +444,8 @@ def find_remediating_parent_versions(
     cache_path = None
     if package_cache_directory is not None:
         cache = resolve_cache(root, package_cache_directory)
+        if not read_privacy_settings(root)["externalNugetCacheEnabled"] and not cache.is_relative_to(root.resolve()):
+            raise CacheError("External NuGet cache access is disabled in Privacy & sources.")
         cache_path = str(cache)
         names = {control.root.name.casefold(): control.root.name for control in controls if control.root.kind == "package"}
         names.pop(package_id.casefold(), None)

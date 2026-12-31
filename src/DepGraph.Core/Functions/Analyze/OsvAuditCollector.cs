@@ -22,11 +22,10 @@ internal static partial class OsvAuditCollector
     internal static async Task<NuGetVulnerabilityAudit> CheckAsync(string root, AnalysisEvidence evidence)
     {
         var checkedAt = DateTimeOffset.UtcNow;
-        var settings = Path.Combine(root, ".depgraph", "privacy.json");
         var path = Path.Combine(root, ".depgraph", "osv", "nuget.zip");
         try
         {
-            if (!await IsLookupEnabledAsync(settings))
+            if (!(await PrivacySettings.ReadAsync(root)).OsvLookupEnabled)
                 return new(checkedAt, 0, [], "Local OSV lookups are disabled in Privacy & sources.", Source);
 
             var projects = evidence.Projects.Items.ToDictionary(project => project.Id, StringComparer.Ordinal);
@@ -120,26 +119,6 @@ internal static partial class OsvAuditCollector
         catch (Exception exception) when (exception is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
         {
             return new(checkedAt, 0, [], $"Local OSV check failed: {exception.Message}", Source);
-        }
-    }
-
-    private static async Task<bool> IsLookupEnabledAsync(string path)
-    {
-        FileStream stream;
-        try { stream = File.OpenRead(path); }
-        catch (FileNotFoundException) { return true; }
-        catch (DirectoryNotFoundException) { return true; }
-        await using (stream)
-        {
-            using var settings = await JsonDocument.ParseAsync(stream);
-            var root = settings.RootElement;
-            if (root.ValueKind != JsonValueKind.Object ||
-                !root.TryGetProperty("osvLookupEnabled", out var lookup) ||
-                lookup.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
-                !root.TryGetProperty("osvDownloadEnabled", out var download) ||
-                download.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new InvalidDataException("Privacy settings are invalid.");
-            return lookup.GetBoolean();
         }
     }
 

@@ -213,6 +213,32 @@ class RemediationTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(CacheError):
                 find_remediating_parent_versions(self.root, "baseline.json", "Example.Child", "OSV-1", [], "cache")
 
+    async def test_external_cache_can_be_disabled_including_symlinked_paths(self):
+        self.write("baseline.json", snapshot([graph("1.0.0", "1.0.0")]))
+        settings = self.root / ".depgraph/privacy.json"
+        settings.write_text(json.dumps({"osvLookupEnabled": True, "osvDownloadEnabled": False,
+                                        "externalNugetCacheEnabled": False}))
+        (self.root / "cache").mkdir()
+        inside = find_remediating_parent_versions(self.root, "baseline.json", "Example.Child", "OSV-1", [], "cache")
+        self.assertEqual(inside.cache_directory, str(self.root / "cache"))
+        with tempfile.TemporaryDirectory() as external:
+            (self.root / "external-link").symlink_to(external, target_is_directory=True)
+            for path in (external, "external-link"):
+                with self.subTest(path=path):
+                    with self.assertRaisesRegex(CacheError, "External NuGet cache access is disabled"):
+                        find_remediating_parent_versions(self.root, "baseline.json", "Example.Child", "OSV-1", [], path)
+            async with Client(create_server(self.root)) as client:
+                response = await client.call_tool("find_remediating_parent_versions", {
+                    "baseline_path": "baseline.json", "package_id": "Example.Child", "advisory_id": "OSV-1",
+                    "package_cache_directory": external,
+                })
+                self.assertTrue(response.is_error)
+                self.assertIn("External NuGet cache access is disabled", response.content[0].text)
+            settings.write_text(json.dumps({"osvLookupEnabled": True, "osvDownloadEnabled": False,
+                                            "externalNugetCacheEnabled": True}))
+            allowed = find_remediating_parent_versions(self.root, "baseline.json", "Example.Child", "OSV-1", [], external)
+            self.assertEqual(allowed.cache_directory, str(Path(external).resolve()))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,6 +10,7 @@ from zipfile import BadZipFile, ZipFile
 from pydantic import BaseModel
 
 from .dependency_paths import _PACKAGE_ID
+from .privacy import PrivacyError, read_privacy_settings
 
 _VERSION = re.compile(
     r"(?P<core>[0-9]+(?:\.[0-9]+){0,3})"
@@ -156,17 +157,9 @@ def lookup_advisories_batch(root: Path, package_id: str, versions: list[str]) ->
         if parsed_version is None:
             raise AdvisoryError("Enter a supported NuGet version (numeric release and optional SemVer prerelease).")
         parsed_versions[version] = parsed_version
-    settings_path = root / ".depgraph" / "privacy.json"
     archive_path = root / ".depgraph" / "osv" / "nuget.zip"
     try:
-        try:
-            settings = json.loads(settings_path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            settings = {"osvLookupEnabled": True, "osvDownloadEnabled": False}
-        if (not isinstance(settings, dict) or
-            type(settings.get("osvLookupEnabled")) is not bool or
-            type(settings.get("osvDownloadEnabled")) is not bool):
-            raise AdvisoryError("Privacy settings are invalid. Correct or remove .depgraph/privacy.json.")
+        settings = read_privacy_settings(root)
         if not settings["osvLookupEnabled"]:
             raise AdvisoryError("Local OSV lookups are disabled in Privacy & sources.")
         if not archive_path.is_file():
@@ -220,6 +213,8 @@ def lookup_advisories_batch(root: Path, package_id: str, versions: list[str]) ->
                                 result_bytes[version] += size
     except AdvisoryError:
         raise
+    except PrivacyError as error:
+        raise AdvisoryError(str(error)) from error
     except (OSError, ValueError, BadZipFile, UnicodeError, EOFError, RuntimeError, NotImplementedError, zlib.error) as error:
         raise AdvisoryError(f"Could not read the local OSV dataset or privacy settings: {error}") from error
     return {
