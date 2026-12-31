@@ -1,7 +1,7 @@
 .report {
-	max-width: 1200px;
+	max-width: 1500px;
 	margin: 0 auto;
-	padding: 1rem 1.25rem 3rem;
+	padding: 3rem clamp(1.25rem, 4vw, 4rem) 5rem;
 }
 
 .report p,
@@ -22,10 +22,10 @@
 .controls select {
 	width: 100%;
 	padding: 0.42rem 0.65rem;
-	border: 1px solid #4b5563;
+	border: 1px solid var(--border);
 	border-radius: 7px;
-	background: #1f2937;
-	color: #f9fafb;
+	background: var(--surface-raised);
+	color: var(--text);
 }
 
 .section {
@@ -36,8 +36,8 @@
 	max-height: 28rem;
 	overflow: auto;
 	padding: 1rem;
-	background: #1f2937;
-	border: 1px solid #4b5563;
+	background: var(--surface-raised);
+	border: 1px solid var(--border);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }

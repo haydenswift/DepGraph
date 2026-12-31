@@ -1,5 +1,5 @@
 .analysis {
-	margin-bottom: 1.5rem;
+	margin-bottom: 2.5rem;
 }
 
 .header {
@@ -7,31 +7,52 @@
 	align-items: center;
 	justify-content: space-between;
 	flex-wrap: wrap;
-	gap: 0.75rem;
-	margin-bottom: 1rem;
+	gap: 1rem;
+	margin-bottom: 0.8rem;
 }
 
 .header h2 {
 	margin: 0;
+	font-size: clamp(1.8rem, 3vw, 2.5rem);
+	font-weight: 600;
+	letter-spacing: -0.045em;
+}
+
+.header button {
+	padding: 0.7rem 1rem;
+	border-color: var(--accent);
+	background: var(--accent);
+	color: #111629;
+	font-weight: 700;
+}
+
+.header button:hover:not(:disabled) {
+	border-color: #c5cbff;
+	background: #c5cbff;
 }
 
 .analysis p {
-	margin: 0 0 0.5rem;
+	max-width: 75ch;
+	margin: 0.35rem 0;
+	color: var(--muted);
+	font-size: 0.84rem;
 }
 
 .output {
 	margin-top: 1rem;
-	padding: 0 1rem;
+	padding: 1rem;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--surface);
 }
 
 .output summary {
 	cursor: pointer;
 }
-
 .progress {
 	max-height: 12rem;
 	overflow: auto;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
-	color: #ccc;
+	color: var(--muted);
 }

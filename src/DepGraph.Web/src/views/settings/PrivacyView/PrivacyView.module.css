@@ -1,32 +1,196 @@
 .privacy {
-	padding: 1rem 1.5rem;
-	max-width: 900px;
+	max-width: 1500px;
+	margin: 0 auto;
+	padding: 3rem clamp(1.25rem, 4vw, 4rem) 5rem;
 }
 
 .privacy p {
-	line-height: 1.5;
+	max-width: 75ch;
+	line-height: 1.6;
 	overflow-wrap: anywhere;
 }
 
-.controls {
-	display: grid;
-	gap: 1rem;
-	margin: 1rem 0;
+.pageHeader {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 1.5rem;
 }
 
-.controls label {
+.pageHeader h2 {
+	margin: 0;
+	font-size: clamp(1.8rem, 3vw, 2.5rem);
+	font-weight: 600;
+	letter-spacing: -0.045em;
+}
+
+.pageHeader p {
+	margin: 0.6rem 0 0;
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+
+.saveButton {
+	flex: 0 0 auto;
+	padding: 0.7rem 1rem;
+	border-color: var(--accent);
+	background: var(--accent);
+	color: #111629;
+	font-weight: 700;
+}
+
+.saveButton:hover:not(:disabled) {
+	border-color: #c5cbff;
+	background: #c5cbff;
+}
+
+.scope {
+	margin: 2rem 0;
+	padding: 0.85rem 1rem;
+	border-left: 2px solid var(--accent);
+	background: var(--surface);
+	color: var(--muted);
+	font-size: 0.82rem;
+}
+
+.group {
+	display: grid;
+	grid-template-columns: minmax(180px, 250px) minmax(0, 1fr);
+	column-gap: clamp(2rem, 5vw, 5rem);
+	padding: 2rem 0;
+	border-top: 1px solid var(--border);
+}
+
+.groupHeading {
+	grid-row: span 2;
+}
+
+.groupHeading h3 {
+	margin: 0;
+	font-size: 1.05rem;
+	letter-spacing: -0.02em;
+}
+
+.groupHeading p,
+.information,
+.dataset p {
+	color: var(--muted);
+	font-size: 0.82rem;
+}
+
+.groupHeading p {
+	margin: 0.5rem 0 0;
+}
+
+.settings {
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	background: var(--surface);
+}
+
+.setting {
 	display: flex;
 	align-items: center;
-	gap: 0.6rem;
+	justify-content: space-between;
+	gap: 1.5rem;
+	padding: 1.2rem 1.3rem;
+	cursor: pointer;
 }
 
-.actions {
+.setting + .setting {
+	border-top: 1px solid var(--border);
+}
+
+.settingCopy {
+	display: grid;
+	gap: 0.35rem;
+	max-width: 65ch;
+}
+
+.settingCopy strong {
+	font-size: 0.88rem;
+}
+
+.settingCopy span {
+	color: var(--muted);
+	font-size: 0.8rem;
+	line-height: 1.5;
+}
+
+.setting input {
+	flex: 0 0 auto;
+	width: 1.1rem;
+	height: 1.1rem;
+}
+
+.dataset {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 0.5rem;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 1.5rem;
+	margin-top: 1.25rem;
+	padding: 0 0.1rem;
+}
+
+.dataset h4 {
+	margin: 0;
+	font-size: 0.85rem;
+}
+
+.dataset p {
+	margin: 0.4rem 0 0;
+}
+
+.dataset button {
+	flex: 0 0 auto;
+}
+
+.source code {
+	color: var(--text);
+}
+
+.information {
+	margin: 0;
+}
+
+.notice,
+.message,
+.error {
+	margin: 1.5rem 0;
+	padding: 0.85rem 1rem;
+	border-radius: 6px;
+	font-size: 0.85rem;
+}
+
+.notice,
+.message {
+	background: var(--surface-raised);
 }
 
 .error {
-	padding: 0.75rem;
-	background: #7f1d1d;
+	background: #532c35;
+	color: #ffe4e4;
+}
+
+@media (max-width: 760px) {
+	.group {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.25rem;
+	}
+
+	.groupHeading {
+		grid-row: auto;
+	}
+
+	.dataset {
+		flex-direction: column;
+		margin-top: 0;
+	}
+}
+
+@media (max-width: 480px) {
+	.pageHeader {
+		flex-direction: column;
+	}
 }

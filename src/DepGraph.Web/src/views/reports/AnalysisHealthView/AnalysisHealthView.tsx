@@ -27,9 +27,10 @@ export function AnalysisHealthView({ report }: { report: GraphReport }) {
 					<h2 id="health-title">Health Check</h2>
 				</AnalysisControl>
 				<div className={styles.section}>
-					<h3>Summary</h3>
+					<h3>Analysis summary</h3>
 					<p>
-						These are observed outcomes, not a coverage or correctness guarantee.
+						These are observed outcomes, not a coverage or correctness
+						guarantee.
 					</p>
 					<dl className={styles.summary}>
 						<div>
@@ -60,22 +61,32 @@ export function AnalysisHealthView({ report }: { report: GraphReport }) {
 						</div>
 					</dl>
 					<p>
-						Only projects loaded into the MSBuild workspace are counted. Projects
-						that failed to load may be absent; check the workspace warnings below.
+						Only projects loaded into the MSBuild workspace are counted.
+						Projects that failed to load may be absent; check the workspace
+						warnings below.
 					</p>
 				</div>
-				
+
 				<div className={styles.section}>
-					<h3>Project Outcomes</h3>
+					<div className={styles.sectionHeading}>
+						<div>
+							<h3>Project outcomes</h3>
+							<p>Review the projects loaded into the analysis workspace.</p>
+						</div>
+						{projects && (
+							<span className={styles.count}>{projects.length} projects</span>
+						)}
+					</div>
 					{projects ? (
 						<div>
 							<input
 								className={styles.searchBar}
+								aria-label="Search projects"
 								placeholder="Search projects..."
 								type="search"
 								value={query}
 								onChange={(event) => setQuery(event.target.value)}
-							/>				
+							/>
 							<div className={styles.table}>
 								<table>
 									<thead>
@@ -92,7 +103,17 @@ export function AnalysisHealthView({ report }: { report: GraphReport }) {
 											<tr key={key}>
 												<td>{project.name}</td>
 												<td>{project.path ?? "Not available"}</td>
-												<td>{project.status}</td>
+												<td>
+													<span
+														className={
+															project.status === "analyzed"
+																? styles.analyzed
+																: styles.skipped
+														}
+													>
+														{project.status}
+													</span>
+												</td>
 												<td>
 													{project.packageAssetsPresent === null
 														? "Not checked"
@@ -121,7 +142,9 @@ export function AnalysisHealthView({ report }: { report: GraphReport }) {
 					<h3>Workspace warnings</h3>
 					<Warnings
 						warnings={
-							report.workspaceWarningsAvailable ? report.workspaceWarnings : null
+							report.workspaceWarningsAvailable
+								? report.workspaceWarnings
+								: null
 						}
 					/>
 				</div>
@@ -129,9 +152,10 @@ export function AnalysisHealthView({ report }: { report: GraphReport }) {
 					<h3>Available data and limitations</h3>
 					<ul>
 						<li>
-							Package profiles and observed source usage are recorded for analyzed
-							projects. Only the default obj/project.assets.json path is checked; a
-							file being present does not prove its contents are complete.
+							Package profiles and observed source usage are recorded for
+							analyzed projects. Only the default obj/project.assets.json path
+							is checked; a file being present does not prove its contents are
+							complete.
 						</li>
 						<li>
 							{report.architectureAvailable
@@ -139,23 +163,22 @@ export function AnalysisHealthView({ report }: { report: GraphReport }) {
 								: "Project references were not recorded. Run analysis again."}
 						</li>
 						<li>
-							Projects with duplicate names and framework-specific resolutions may
-							be combined in the dependency graph and package summaries.
+							Projects with duplicate names and framework-specific resolutions
+							may be combined in the dependency graph and package summaries.
 						</li>
 						<li>
-							Reflection, dynamic loading, configuration and runtime usage may not
-							be detected. No warnings does not prove the analysis is complete.
+							Reflection, dynamic loading, configuration and runtime usage may
+							not be detected. No warnings does not prove the analysis is
+							complete.
 						</li>
 						<li>
-							Failed analysis or restore does not update this report; its timestamp
-							may represent an earlier successful run.
+							Failed analysis or restore does not update this report; its
+							timestamp may represent an earlier successful run.
 						</li>
 					</ul>
 				</div>
-				
 			</section>
 		</>
-		
 	);
 }
 

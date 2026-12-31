@@ -265,14 +265,16 @@ export function GraphExplorer({
 			>
 				<section className="graph" aria-label="Dependency graph">
 					<div className="legend">
-						<span>🔵 Project</span>
-						<span>🟣 Package</span>
-						{view === "dependency" && <span>🔴 Vulnerable package</span>}
+						<span className="legend-project">Project</span>
+						<span className="legend-package">Package</span>
+						{view === "dependency" && (
+							<span className="legend-vulnerable">Vulnerable package</span>
+						)}
 						{view === "dependency" && (
 							<span>Other packages: status unknown</span>
 						)}
-						<span>🟢 Direct</span>
-						<span>🟡 Transitive</span>
+						<span className="legend-direct">Direct</span>
+						<span className="legend-transitive">Transitive</span>
 					</div>
 					<svg
 						ref={svg}

@@ -1,12 +1,38 @@
 .navbar {
 	display: flex;
-	flex-wrap: wrap;
 	gap: 0.25rem;
-	padding: 0.55rem 1.25rem;
-	border-bottom: 1px solid #4b5563;
+	overflow-x: auto;
+	padding: 0 clamp(1.25rem, 3vw, 3rem);
+	border-bottom: 1px solid var(--border);
+	background: var(--surface);
 }
 
-.active {
-	background: #38bdf8;
-	color: #111827;
+.navbar button {
+	position: relative;
+	flex: 0 0 auto;
+	padding: 1rem 0.85rem;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	color: var(--muted);
+	font-size: 0.82rem;
+	font-weight: 600;
+}
+
+.navbar button:hover {
+	color: var(--text);
+}
+
+.navbar button.active {
+	color: var(--text);
+}
+
+.navbar button.active::after {
+	position: absolute;
+	right: 0.85rem;
+	bottom: 0;
+	left: 0.85rem;
+	height: 2px;
+	background: var(--accent);
+	content: "";
 }

@@ -8,6 +8,26 @@ import {
 } from "../../../privacy";
 import styles from "./PrivacyView.module.css";
 
+const advisorySettings = {
+	osvLookupEnabled: {
+		title: "Local advisory lookups",
+		description:
+			"Check packages against the local OSV dataset. Package names and versions are not sent to OSV.",
+	},
+	osvDownloadEnabled: {
+		title: "Manual dataset downloads",
+		description:
+			"Disabled by default. Allow downloads when you request them; the source can see your IP address and connection metadata.",
+	},
+} satisfies Record<
+	"osvLookupEnabled" | "osvDownloadEnabled",
+	{ title: string; description: string }
+>;
+
+const advisorySettingKeys = Object.keys(advisorySettings) as Array<
+	keyof typeof advisorySettings
+>;
+
 export function PrivacyView() {
 	const token = document
 		.querySelector('meta[name="depgraph-token"]')
@@ -87,82 +107,109 @@ export function PrivacyView() {
 	const dirty =
 		!!draft &&
 		!!status &&
-		(draft.osvLookupEnabled !== status.settings.osvLookupEnabled ||
-			draft.osvDownloadEnabled !== status.settings.osvDownloadEnabled);
+		(Object.keys(draft) as Array<keyof PrivacySettings>).some(
+			(key) => draft[key] !== status.settings[key],
+		);
 
 	return (
 		<section className={styles.privacy} aria-labelledby="privacy-title">
-			<h2 id="privacy-title">Privacy &amp; sources</h2>
+			<header className={styles.pageHeader}>
+				<div>
+					<h2 id="privacy-title">Privacy &amp; sources</h2>
+					<p>
+						Manage how this repository uses local data and external sources.
+					</p>
+				</div>
+				{draft && status && (
+					<button
+						type="button"
+						className={styles.saveButton}
+						disabled={busy || !dirty}
+						onClick={() => void save()}
+					>
+						Save settings
+					</button>
+				)}
+			</header>
 			{!token ? (
-				<p>
+				<p className={styles.notice}>
 					Settings require the local dashboard service. Run{" "}
 					<code>depgraph serve</code>.
 				</p>
 			) : (
 				<>
-					<p>
+					<p className={styles.scope}>
 						These are user-controlled repository settings, not
 						administrator-enforced policy.
 					</p>
-					<h3>OSV NuGet advisories</h3>
-					<p>
-						Lookups use a local dataset and do not send package names or
-						versions to OSV. Downloads are disabled by default and occur only
-						when requested. The download source can see your IP address and
-						connection metadata.
-					</p>
-					<p>
-						Source:{" "}
-						<code>
-							https://osv-vulnerabilities.storage.googleapis.com/NuGet/all.zip
-						</code>
-					</p>
+					{message && (
+						<p role="status" className={styles.message}>
+							{message}
+						</p>
+					)}
+					{error && (
+						<p role="alert" className={styles.error}>
+							{error}
+						</p>
+					)}
+					{!status && !error && (
+						<p role="status" className={styles.notice}>
+							Loading privacy settings…
+						</p>
+					)}
 					{draft && status && (
-						<>
-							<div className={styles.controls}>
-								<label>
-									<input
-										type="checkbox"
-										checked={draft.osvLookupEnabled}
-										disabled={busy}
-										onChange={(event) =>
-											setDraft({
-												...draft,
-												osvLookupEnabled: event.target.checked,
-											})
-										}
-									/>
-									Enable local OSV advisory lookups
-								</label>
-								<label>
-									<input
-										type="checkbox"
-										checked={draft.osvDownloadEnabled}
-										disabled={busy}
-										onChange={(event) =>
-											setDraft({
-												...draft,
-												osvDownloadEnabled: event.target.checked,
-											})
-										}
-									/>
-									Allow manual downloads from OSV
-								</label>
+						<section
+							className={styles.group}
+							aria-labelledby="advisories-title"
+						>
+							<div className={styles.groupHeading}>
+								<h3 id="advisories-title">OSV NuGet advisories</h3>
+								<p>
+									Control local vulnerability lookups and access to the advisory
+									dataset.
+								</p>
 							</div>
-							<p>
-								{status.datasetAvailable
-									? `Local dataset updated: ${status.datasetUpdatedAt ?? "unknown"}.`
-									: "No local OSV dataset is available."}{" "}
-								The local file time does not guarantee source freshness.
-							</p>
-							<div className={styles.actions}>
-								<button
-									type="button"
-									disabled={busy || !dirty}
-									onClick={() => void save()}
-								>
-									Save settings
-								</button>
+							<div className={styles.settings}>
+								{advisorySettingKeys.map((key) => (
+									<label className={styles.setting} key={key}>
+										<span className={styles.settingCopy}>
+											<strong>{advisorySettings[key].title}</strong>
+											<span>{advisorySettings[key].description}</span>
+										</span>
+										<input
+											type="checkbox"
+											checked={draft[key]}
+											disabled={busy}
+											onChange={(event) => {
+												setDraft({ ...draft, [key]: event.target.checked });
+												setMessage("");
+											}}
+										/>
+									</label>
+								))}
+							</div>
+							<div className={styles.dataset}>
+								<div>
+									<h4>Local dataset</h4>
+									<p>
+										{status.datasetAvailable
+											? `Last updated: ${status.datasetUpdatedAt ?? "unknown"}.`
+											: "No local OSV dataset is available."}{" "}
+										The local file time does not guarantee source freshness.
+									</p>
+									<p className={styles.source}>
+										Source:{" "}
+										<code>
+											https://osv-vulnerabilities.storage.googleapis.com/NuGet/all.zip
+										</code>
+									</p>
+									{dirty && <p>Save your changes before downloading.</p>}
+									{!dirty && !status.settings.osvDownloadEnabled && (
+										<p>
+											Enable manual dataset downloads to download or refresh.
+										</p>
+									)}
+								</div>
 								<button
 									type="button"
 									disabled={
@@ -173,20 +220,21 @@ export function PrivacyView() {
 									Download / refresh dataset
 								</button>
 							</div>
-						</>
+						</section>
 					)}
-					{message && <p role="status">{message}</p>}
-					{error && (
-						<p role="alert" className={styles.error}>
-							{error}
+					<section className={styles.group} aria-labelledby="paths-title">
+						<div className={styles.groupHeading}>
+							<h3 id="paths-title">Dependency paths</h3>
+							<p>
+								Keep this in mind when inspecting why a package is included.
+							</p>
+						</div>
+						<p className={styles.information}>
+							<code>dotnet nuget why</code> can evaluate project code, access
+							files, and contact configured NuGet sources. These settings do not
+							restrict it; use only trusted repositories.
 						</p>
-					)}
-					<h3>Dependency paths</h3>
-					<p>
-						<code>dotnet nuget why</code> can evaluate project code, access
-						files, and contact configured NuGet sources. These settings do not
-						restrict it; use only trusted repositories.
-					</p>
+					</section>
 				</>
 			)}
 		</section>
