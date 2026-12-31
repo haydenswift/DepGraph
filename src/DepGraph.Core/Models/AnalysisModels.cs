@@ -49,7 +49,11 @@ public sealed record DependencyNode(
 
 public sealed record DependencyEdge(
     [property: JsonRequired] string Source,
-    [property: JsonRequired] string Target);
+    [property: JsonRequired] string Target)
+{
+    [JsonIgnore]
+    internal string? Constraint { get; init; }
+}
 
 public sealed record DependencyGraph(
     [property: JsonRequired] string Project,
@@ -58,4 +62,11 @@ public sealed record DependencyGraph(
     [property: JsonRequired] IReadOnlyList<DependencyNode> Nodes,
     [property: JsonRequired] IReadOnlyList<string> Roots,
     [property: JsonRequired] IReadOnlyList<DependencyEdge> Edges,
-    [property: JsonRequired] IReadOnlyList<string> Warnings);
+    [property: JsonRequired] IReadOnlyList<string> Warnings)
+{
+    [JsonIgnore]
+    internal IReadOnlyDictionary<string, DirectPackageConstraint> DirectConstraints { get; init; } =
+        new Dictionary<string, DirectPackageConstraint>(StringComparer.OrdinalIgnoreCase);
+}
+
+internal sealed record DirectPackageConstraint(string? Version, string Management);

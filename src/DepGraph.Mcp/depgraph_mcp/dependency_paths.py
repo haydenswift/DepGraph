@@ -28,6 +28,10 @@ class DependencyPaths(BaseModel):
     exit_code: int
 
 
+def valid_package_id(package_id: str) -> bool:
+    return _PACKAGE_ID.fullmatch(package_id) is not None
+
+
 def repository_path(path: str | Path) -> Path:
     try:
         root = Path(path).resolve(strict=True)
@@ -69,7 +73,7 @@ async def get_dependency_paths(
     project_or_solution: str | None = None,
     framework: str | None = None,
 ) -> DependencyPaths:
-    if not _PACKAGE_ID.fullmatch(package_id):
+    if not valid_package_id(package_id):
         raise DependencyPathError("Enter a valid NuGet package ID.")
     if framework is not None and not _FRAMEWORK.fullmatch(framework):
         raise DependencyPathError("Enter a valid target framework.")

@@ -84,7 +84,9 @@ class DependencyPathTests(unittest.IsolatedAsyncioTestCase):
     async def test_mcp_reports_invalid_input_as_tool_error(self):
         async with Client(create_server(self.root)) as client:
             tools = await client.list_tools()
-            self.assertEqual([tool.name for tool in tools.tools], ["get_dependency_paths", "lookup_osv_advisories"])
+            self.assertEqual([tool.name for tool in tools.tools],
+                             ["get_dependency_paths", "lookup_osv_advisories", "compare_dependency_resolutions",
+                              "inspect_shipping_artifacts", "find_remediating_parent_versions"])
             result = await client.call_tool("get_dependency_paths", {"package_id": "-invalid"})
             self.assertTrue(result.is_error)
             self.assertIn("valid NuGet package ID", result.content[0].text)
@@ -148,7 +150,9 @@ class StdioIntegrationTests(unittest.IsolatedAsyncioTestCase):
             )
             async with Client(params) as client:
                 tools = await client.list_tools()
-                self.assertEqual([tool.name for tool in tools.tools], ["get_dependency_paths", "lookup_osv_advisories"])
+                self.assertEqual([tool.name for tool in tools.tools],
+                                 ["get_dependency_paths", "lookup_osv_advisories", "compare_dependency_resolutions",
+                                  "inspect_shipping_artifacts", "find_remediating_parent_versions"])
                 result = await client.call_tool("get_dependency_paths", {
                     "package_id": "depgraph.child",
                     "project_or_solution": "App.csproj",

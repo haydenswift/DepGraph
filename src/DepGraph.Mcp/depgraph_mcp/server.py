@@ -7,6 +7,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from .dependency_paths import DependencyPathError, DependencyPaths, get_dependency_paths, repository_path
 from .advisories import AdvisoryError, AdvisoryLookup, lookup_advisories
+from .resolutions import ComparisonResult, ResolutionError, compare_dependency_resolutions
+from .shipping import ShippingError, ShippingInspection, inspect_shipping_artifacts
+from .nuget_cache import CacheError
+from .remediation import RemediationError, RemediationResult, find_remediating_parent_versions
 
 
 def create_server(root: Path) -> MCPServer:
@@ -44,6 +48,62 @@ def create_server(root: Path) -> MCPServer:
         try:
             return await asyncio.to_thread(lookup_advisories, root, package_id, version)
         except AdvisoryError as error:
+            raise ToolError(str(error)) from error
+
+    @server.tool(name="compare_dependency_resolutions")
+    async def compare_dependency_resolutions_tool(before_path: str, after_path: str) -> ComparisonResult:
+        """Compare two saved resolution snapshots inside the configured repository.
+
+        This reads files only; it does not restore projects or establish deployment status.
+        """
+        try:
+            return await asyncio.to_thread(compare_dependency_resolutions, root, before_path, after_path)
+        except ResolutionError as error:
+            raise ToolError(str(error)) from error
+
+    @server.tool(name="inspect_shipping_artifacts")
+    async def inspect_shipping_artifacts_tool(
+        publish_directory: str,
+        package_id: str,
+        deps_file: str | None = None,
+        runtimeconfig_file: str | None = None,
+        assets_file: str | None = None,
+        framework_deps_file: str | None = None,
+    ) -> ShippingInspection:
+        """Inspect an existing publish output for one NuGet package, without running commands.
+
+        Paths must be inside the repository; dependency and runtime configuration
+        files must also be inside the publish directory. Optional restore and shared
+        framework manifests are supplied explicitly. Results do not prove deployment.
+        """
+        try:
+            return await asyncio.to_thread(
+                inspect_shipping_artifacts, root, publish_directory, package_id,
+                deps_file, runtimeconfig_file, assets_file, framework_deps_file,
+            )
+        except ShippingError as error:
+            raise ToolError(str(error)) from error
+
+    @server.tool(name="find_remediating_parent_versions")
+    async def find_remediating_parent_versions_tool(
+        baseline_path: str,
+        package_id: str,
+        advisory_id: str,
+        candidate_paths: list[str] | None = None,
+        package_cache_directory: str | None = None,
+    ) -> RemediationResult:
+        """Evaluate supplied restore snapshots and optionally inspect a local NuGet cache.
+
+        Snapshot paths must be inside the repository. The explicitly selected cache
+        can be elsewhere. This never runs restore, edits files, or downloads data.
+        Only supplied snapshots are tested; cached versions are unverified metadata.
+        """
+        try:
+            return await asyncio.to_thread(
+                find_remediating_parent_versions, root, baseline_path, package_id, advisory_id,
+                candidate_paths or [], package_cache_directory,
+            )
+        except (RemediationError, ResolutionError, AdvisoryError, CacheError) as error:
             raise ToolError(str(error)) from error
 
     return server

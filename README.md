@@ -2,7 +2,9 @@
 
 > **Architecture reset:** C# analysis produces initial package skills and a
 > limited report. The local Python MCP server can investigate NuGet dependency
-> paths and locally cached OSV advisories; other rich investigations are still scaffolds. Except for the current
+> paths, locally cached OSV advisories, resolution snapshots, publish outputs
+> and offline remediation candidates;
+> other rich investigations are still scaffolds. Except for the current
 > analysis section below, workflow descriptions are historical; some legacy
 > integration tests remain skipped.
 
@@ -89,12 +91,20 @@ configured package sources.
 The analyzer records C# projects and references, resolved NuGet packages by
 project and target, and directly resolved source-symbol usage. The shared
 evidence format is currently returned in memory and is not written to a file.
+Analysis also writes a separate versioned resolution snapshot to
+`.depgraph/reports/resolution-snapshot.json`. Save a copy before rerunning
+analysis if you want to compare restores. If restore fails, analysis writes
+`.depgraph/reports/failed-resolution-snapshot.json` without replacing the last
+successful snapshot or report. Snapshots can contain sensitive paths, warnings
+and dependency information; review them before sharing.
 For each package, the orchestrator writes
 `.depgraph/knowledge/<ecosystem>/<package>/SKILL.md` and a legacy-compatible
 `.depgraph/reports/analysis.json`. Skills include recorded versions, usage,
 available relationships and limitations. Skills point to the local OSV MCP
-lookup; shipping evidence, remediation and compatibility searches remain
-placeholders. Full context bundles are not generated.
+lookup, snapshot comparison, inspection of an existing publish output and
+offline remediation investigation using supplied snapshots or a local NuGet
+cache. Compatibility searches remain placeholders. Full context bundles are
+not generated.
 
 Output components use lowercase for ecosystems and NuGet package names.
 Other package names preserve case by percent-encoding uppercase UTF-8 bytes.
@@ -121,6 +131,14 @@ Package skills include a shortest recorded dependency path and one direct
 reference for each available project and target. Recorded references may be
 implicit, graphs can be partial, and other paths may exist. Latest-version
 lookups are not implemented in the new pipeline.
+
+Snapshots retain project/target graphs, dependency constraints when available,
+restore outcomes and coverage diagnostics. They preserve multiple recorded
+controlling paths and identify centrally managed versions when NuGet records
+that fact; they do not establish which file controls a version. External or
+unmatched project references and incomplete graphs are reported, not assumed
+complete. Projects the workspace never discovers may still be missing. See
+[MCP resolution comparison](src/DepGraph.Mcp/README.md#resolution-comparison).
 
 ## Previous repository workflow (historical)
 

@@ -1,7 +1,9 @@
 # DepGraph MCP
 
-The local MCP server exposes `get_dependency_paths` and
-`lookup_osv_advisories` over stdio. The dependency-path tool runs
+The local MCP server exposes `get_dependency_paths`, `lookup_osv_advisories`,
+`compare_dependency_resolutions`, `inspect_shipping_artifacts`, and
+`find_remediating_parent_versions` over stdio.
+The dependency-path tool runs
 `dotnet nuget why` and returns the raw output, command, package, scope,
 framework, standard error and exit code. It does not parse dependency paths or
 consume the static evidence contract.
@@ -137,6 +139,136 @@ data, not instructions.
 
 The server currently supports local stdio only; HTTP hosting, authentication,
 and multi-repository isolation are not implemented.
+
+## Resolution comparison
+
+Run `depgraph analyze` on a trusted repository, then copy
+`.depgraph/reports/resolution-snapshot.json` to a separate file inside that
+repository before making changes and running analysis again. Call
+`compare_dependency_resolutions` with `before_path` and `after_path`, both
+relative to the configured repository (or absolute paths inside it). Each
+successful analysis replaces the current snapshot. Restore failures write
+`.depgraph/reports/failed-resolution-snapshot.json` separately and do not
+replace the last successful snapshot or report.
+
+The tool reads version 1 snapshots only and does not run restore or contact a
+service. It reports per-project, per-TFM/RID node and edge changes, effective
+direct and transitive constraints where recorded, both restore outcomes and
+warnings, and coverage diagnostics. Snapshots retain all recorded graph roots
+and edges, including multiple controlling paths, and identify centrally managed
+versions where NuGet reports them. This is not proof of the controlling file,
+an exact dependency pin, or upgrade compatibility.
+
+Each graph comparison is `complete`, `partial`, or `unavailable`. When a graph
+is missing from an incomplete or failed analysis, the comparison does not
+claim its packages were added or removed. Partial graphs, external references,
+unloaded projects, and differing scopes require review; an absence of warnings
+does not establish complete coverage. Failed restores have no graph. Snapshots
+and diagnostics may contain sensitive repository information.
+
+Snapshot paths are resolved inside the repository, including symbolic links;
+each input is limited to 32 MiB. Invalid, unsupported, or inconsistent
+snapshots return an error. To update a managed installation, rebuild the CLI,
+rerun `depgraph init --with-mcp`, and restart the MCP client.
+
+## Shipping artifact inspection
+
+`inspect_shipping_artifacts` inspects one package in an **existing** publish
+directory; it does not run publish, restore, or other commands. For example:
+
+```json
+{
+  "publish_directory": "src/App/bin/Release/net10.0/publish",
+  "package_id": "Example.Package",
+  "assets_file": "src/App/obj/project.assets.json"
+}
+```
+
+Paths are relative to the configured repository or absolute paths inside it.
+The publish directory must be inside the repository. The tool automatically
+selects a top-level `.deps.json` and `.runtimeconfig.json` when each is unique;
+if there are multiple, pass `deps_file` and/or `runtimeconfig_file` explicitly
+as repository-relative paths inside the publish directory. Missing manifests
+produce unknown results; malformed or mismatched manifests produce errors.
+Files and symlinks are resolved before applying repository and publish
+boundaries. Each manifest is limited to 32 MiB.
+
+The result includes the selected target, RID if recorded, deployment mode,
+referenced or included frameworks and roll-forward setting. It shows matching
+runtime/native/resource paths, package versions, restore build and content
+assets, and direct-reference `include` and `suppressParent` values when
+recorded. `suppressParent` reflects NuGet's private-assets metadata; it does not
+by itself establish whether a file ships.
+
+The optional `assets_file` provides restore-graph evidence. For an assembly
+reported as framework-provided, also supply `framework_deps_file`: a matching
+shared-framework `.deps.json` **inside the repository**, for example a
+deliberately copied runtime manifest. Framework status means a matching
+assembly name appears in that supplied, referenced framework manifest; it does
+not verify the framework installed on the deployment host or prove package or
+file identity. Verify the manifest, host version and roll-forward separately.
+
+`shipped` means an unambiguous manifest asset was found at an inspected path,
+not that the file's contents were verified or deployed. `build-only` describes
+recorded restore asset groups, not arbitrary outputs of build targets.
+`absent-from-inspected-output` is limited to the inspected manifest and
+expected paths. Ambiguous assets, missing evidence, unsupported RID selection,
+content files, single-file bundles and custom outputs can leave results unknown;
+absence from one publish directory never proves absence from every deployment.
+Restore and framework manifests may be stale or unrelated to the selected
+publish. Review all evidence and limitations before drawing conclusions.
+
+## Offline remediation candidates
+
+`find_remediating_parent_versions` investigates one package and advisory using
+the local OSV dataset. Supply a successful baseline snapshot and up to 12
+previously saved candidate snapshots, a local NuGet global-packages directory,
+or both:
+
+```json
+{
+  "baseline_path": ".depgraph/reports/before.json",
+  "package_id": "Example.Child",
+  "advisory_id": "GHSA-example",
+  "candidate_paths": [".depgraph/reports/after-parent-upgrade.json"],
+  "package_cache_directory": "/absolute/path/to/nuget/packages"
+}
+```
+
+Snapshot paths must be inside the repository. The explicitly selected cache can
+be outside it; the server reads only matching package/version directories and
+their `.nuspec` files, rejecting symlink escapes from the selected cache. The
+tool reads local files only: it does not edit repositories, run restores,
+download metadata or contact package feeds. Create candidate snapshots
+separately in trusted environments. A failed restore snapshot can be supplied to
+show its exit code, warnings and diagnostics.
+
+The result includes observed controlling roots and one shortest recorded path
+per root, selected-advisory matches per target, direct-reference changes,
+dependency diffs, restore warnings and conflicts. Tested snapshots are ranked
+with package removal first, then versions outside the selected advisory's
+affected range; ties prefer preserved targets, no direct override and fewer
+added, removed or version-changed package IDs. This is a comparison of supplied
+candidates, not an automatic recommendation. Incomplete coverage or missing targets prevents a
+solution-wide fix claim. A remaining affected version is reported even when
+coverage is partial. Recorded roots can be implicit, so parent and override
+labels do not prove which project reference was edited.
+
+`lowest_tested_parent_versions` includes only successful, complete supplied
+snapshots where a single direct controlling parent was upgraded and the selected
+advisory no longer matched. It is the lowest **tested**, not the lowest available
+or necessarily compatible version. Cached versions are separately listed as
+untested Nuspec metadata; framework groups and dependency constraints are
+reported as recorded, without determining compatibility or promising a
+successful restore. Cache inspection is limited to 10 packages, 25 versions per
+package and 50 dependency declarations per version; truncation and per-version
+read errors are reported.
+
+OSV results are restricted to the selected advisory and do not establish that a
+package is safe from other advisories. Dataset file time does not guarantee
+freshness, and a missing, disabled, malformed or unsupported dataset is not a
+successful assessment. Review restore outputs, compatibility, builds, tests and
+deployment evidence separately.
 
 ## Tests
 

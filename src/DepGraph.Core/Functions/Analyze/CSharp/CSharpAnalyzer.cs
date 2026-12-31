@@ -112,15 +112,24 @@ public sealed class CSharpAnalyzer : ISourceAnalyzer
 
         var byProjectId = contexts.ToDictionary(context => context.Project.Id);
         var references = new List<EvidenceProjectReference>();
+        var snapshotReferences = new List<ResolutionSnapshotProjectReference>();
         var referencesPartial = projectsPartial;
         foreach (var context in contexts)
         {
             foreach (var reference in context.Project.ProjectReferences)
             {
                 if (byProjectId.TryGetValue(reference.ProjectId, out var target))
+                {
                     references.Add(new(context.Path, target.Path, SourceProducer));
+                    snapshotReferences.Add(new(context.Path, target.Path, target.Project.Name, "analyzed"));
+                }
                 else
                 {
+                    var referencedProject = solution.GetProject(reference.ProjectId);
+                    var relative = RelativePath(paths.RootDirectory, referencedProject?.FilePath);
+                    var status = referencedProject?.FilePath is null ? "unknown"
+                        : relative is null ? "outside-repository" : "not-analyzed";
+                    snapshotReferences.Add(new(context.Path, relative, referencedProject?.Name, status));
                     diagnostics.Add(new("warning", $"A project reference from '{context.Path}' could not be analyzed.", context.Path, SourceProducer));
                     referencesPartial = true;
                 }
@@ -172,7 +181,7 @@ public sealed class CSharpAnalyzer : ISourceAnalyzer
             .Where(group => group.Count() == 1)
             .ToDictionary(group => group.Key, group => group.Single().Path, PathComparer);
         var graphs = new List<EvidenceDependencyGraph>();
-        var graphsPartial = packagesPartial;
+        var graphsPartial = packagesPartial || referencesPartial;
         foreach (var context in contexts)
         foreach (var graph in context.Assets.DependencyGraphs)
         {
@@ -205,9 +214,49 @@ public sealed class CSharpAnalyzer : ISourceAnalyzer
                     .Select(edge => new EvidenceEdge(edge.Source, edge.Target)).ToArray()));
         }
 
+        var analyzedAt = DateTimeOffset.UtcNow;
+        var coverage = graphs.Count == 0 ? "unavailable" : graphsPartial ? "partial" : "complete";
+        var snapshotGraphs = new List<ResolutionSnapshotGraph>();
+        foreach (var context in contexts)
+        foreach (var graph in context.Assets.DependencyGraphs.Where(graph => graph.Target != "Unavailable"))
+        {
+            var target = graph.Target.Split('/', 2);
+            var snapshotNodes = new List<ResolutionSnapshotNode>();
+            var graphPartial = graph.Warnings.Count > 0 ||
+                               snapshotReferences.Any(reference => reference.SourceProject == context.Path &&
+                                                                   reference.Analysis != "analyzed");
+            foreach (var node in graph.Nodes.OrderBy(node => node.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                string? projectPath = null;
+                string? projectAnalysis = null;
+                if (node.Type == "project")
+                {
+                    if (context.Assets.ProjectPaths.TryGetValue(node.Key, out var path))
+                    {
+                        projectPath = RelativePath(paths.RootDirectory, path);
+                        projectAnalysis = projectPath is null ? "outside-repository"
+                            : projectsByPath.ContainsKey(path) ? "analyzed" : "not-analyzed";
+                    }
+                    else
+                        projectAnalysis = "unknown";
+                    graphPartial |= projectAnalysis != "analyzed";
+                }
+                graph.DirectConstraints.TryGetValue(node.Key, out var constraint);
+                snapshotNodes.Add(new(node.Key, node.Type, node.Name, node.Version, projectPath,
+                    projectAnalysis, constraint?.Version, constraint?.Management));
+            }
+            snapshotGraphs.Add(new(context.Path, target[0], target.Length > 1 ? target[1] : null,
+                graphPartial ? "partial" : "complete", snapshotNodes,
+                graph.Roots.OrderBy(root => root, StringComparer.OrdinalIgnoreCase).ToArray(),
+                graph.Edges.OrderBy(edge => edge.Source, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(edge => edge.Target, StringComparer.OrdinalIgnoreCase)
+                    .Select(edge => new ResolutionSnapshotEdge(edge.Source, edge.Target, edge.Constraint)).ToArray(),
+                graph.Warnings.OrderBy(warning => warning, StringComparer.Ordinal).ToArray()));
+        }
+
         return new AnalysisEvidence(
             1,
-            new(DateTimeOffset.UtcNow, scope,
+            new(analyzedAt, scope,
             [
                 new(SourceProducer, "DepGraph C# analyzer", typeof(CSharpAnalyzer).Assembly.GetName().Version?.ToString()),
                 new(PackageProducer, "NuGet project assets", null)
@@ -216,8 +265,17 @@ public sealed class CSharpAnalyzer : ISourceAnalyzer
                 contexts.Select(context => new EvidenceProject(context.Path, context.Project.Name, context.Path, "csharp", SourceProducer)).ToArray()),
             new(referencesPartial ? "partial" : "complete", references.Distinct().ToArray()),
             new(packagesPartial ? "partial" : "complete", packageEvidence),
-            new(graphs.Count == 0 ? "unavailable" : graphsPartial ? "partial" : "complete", graphs),
-            diagnostics);
+            new(coverage, graphs),
+            diagnostics)
+        {
+            ResolutionSnapshot = new(1, analyzedAt, scope, coverage, "success", 0, restoreWarnings,
+                diagnostics, snapshotReferences.OrderBy(reference => reference.SourceProject, StringComparer.Ordinal)
+                    .ThenBy(reference => reference.TargetProject, StringComparer.Ordinal)
+                    .ThenBy(reference => reference.TargetName, StringComparer.Ordinal).ToArray(),
+                snapshotGraphs.OrderBy(graph => graph.Project, StringComparer.Ordinal)
+                    .ThenBy(graph => graph.TargetFramework, StringComparer.Ordinal)
+                    .ThenBy(graph => graph.RuntimeIdentifier, StringComparer.Ordinal).ToArray())
+        };
     }
 
     private static HashSet<string> ReachableNodes(DependencyGraph graph)

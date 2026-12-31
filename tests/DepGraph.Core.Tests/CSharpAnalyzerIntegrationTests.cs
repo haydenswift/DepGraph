@@ -9,6 +9,38 @@ namespace DepGraph.Core.Tests;
 
 public sealed class CSharpAnalyzerIntegrationTests
 {
+    [Fact]
+    public async Task AnalyzeAsync_ReportsExternalProjectInSnapshotAsUnanalyzed()
+    {
+        var temporary = Directory.CreateTempSubdirectory("depgraph-external-");
+        try
+        {
+            var root = Directory.CreateDirectory(Path.Combine(temporary.FullName, "repository")).FullName;
+            var external = Directory.CreateDirectory(Path.Combine(temporary.FullName, "external")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(root, "Example.slnx"),
+                """<Solution><Project Path="App.csproj" /></Solution>""");
+            await File.WriteAllTextAsync(Path.Combine(root, "App.csproj"),
+                """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup><ProjectReference Include="../external/External.csproj" /></ItemGroup></Project>""");
+            await File.WriteAllTextAsync(Path.Combine(external, "External.csproj"),
+                """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup></Project>""");
+
+            var evidence = await new CSharpAnalyzer().AnalyzeAsync(root, null, null);
+            var snapshot = Assert.IsType<ResolutionSnapshot>(evidence.ResolutionSnapshot);
+            Assert.Equal("partial", snapshot.Coverage);
+            var graph = Assert.Single(snapshot.Graphs);
+            var reference = Assert.Single(snapshot.ProjectReferences);
+            Assert.Equal("outside-repository", reference.Analysis);
+            Assert.Null(reference.TargetProject);
+            Assert.Equal("partial", graph.Status);
+            Assert.Contains(snapshot.Diagnostics, item => item.Message.Contains("could not be analyzed", StringComparison.Ordinal) ||
+                                                          item.Message.Contains("outside the repository", StringComparison.Ordinal));
+        }
+        finally
+        {
+            temporary.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(".sln")]
     [InlineData(".slnx")]
@@ -116,6 +148,22 @@ public sealed class CSharpAnalyzerIntegrationTests
             Assert.Equal("user content", await File.ReadAllTextAsync(existingSkill));
             var generatedReport = await File.ReadAllTextAsync(reportPath);
             Assert.NotEqual(previousReport, generatedReport);
+            var snapshotPath = Path.Combine(reportDirectory.FullName, "resolution-snapshot.json");
+            var successfulSnapshot = await File.ReadAllTextAsync(snapshotPath);
+            using var snapshot = JsonDocument.Parse(successfulSnapshot);
+            Assert.Equal(1, snapshot.RootElement.GetProperty("schemaVersion").GetInt32());
+            Assert.Equal("success", snapshot.RootElement.GetProperty("restoreStatus").GetString());
+            var graphs = snapshot.RootElement.GetProperty("graphs").EnumerateArray().ToArray();
+            var libraryGraph = Assert.Single(graphs, graph =>
+                graph.GetProperty("project").GetString() == "src/Library/Library.csproj");
+            var parentNode = Assert.Single(libraryGraph.GetProperty("nodes").EnumerateArray(), node =>
+                node.GetProperty("name").GetString() == "depgraph.parent");
+            Assert.Equal("central", parentNode.GetProperty("versionManagement").GetString());
+            Assert.NotEqual(JsonValueKind.Null, parentNode.GetProperty("directConstraint").ValueKind);
+            Assert.Contains(libraryGraph.GetProperty("edges").EnumerateArray(), edge =>
+                edge.GetProperty("source").GetString() == "depgraph.parent/1.0.0" &&
+                edge.GetProperty("target").GetString() == "depgraph.child/1.0.0" &&
+                edge.GetProperty("constraint").GetString() == "[1.0.0]");
 
             await Assert.ThrowsAsync<FileNotFoundException>(() =>
                 new RepositoryAnalyzer().AnalyzeAsync(root, "missing.sln", false));
@@ -125,10 +173,16 @@ public sealed class CSharpAnalyzerIntegrationTests
             var project = await File.ReadAllTextAsync(appPath);
             await File.WriteAllTextAsync(appPath, project.Replace("</Project>",
                 """<Target Name="FailRestore" BeforeTargets="CollectPackageReferences"><Error Text="Deliberate restore failure" /></Target></Project>"""));
-            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            var failure = await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
                 new RepositoryAnalyzer().AnalyzeAsync(root, null, false));
             Assert.Contains("Deliberate restore failure", failure.Message);
             Assert.Equal(generatedReport, await File.ReadAllTextAsync(reportPath));
+            using var failedSnapshot = JsonDocument.Parse(await File.ReadAllTextAsync(
+                Path.Combine(reportDirectory.FullName, "failed-resolution-snapshot.json")));
+            Assert.Equal("failed", failedSnapshot.RootElement.GetProperty("restoreStatus").GetString());
+            Assert.Equal("unavailable", failedSnapshot.RootElement.GetProperty("coverage").GetString());
+            Assert.Empty(failedSnapshot.RootElement.GetProperty("graphs").EnumerateArray());
+            Assert.Equal(successfulSnapshot, await File.ReadAllTextAsync(snapshotPath));
         }
         finally
         {
@@ -153,6 +207,8 @@ public sealed class CSharpAnalyzerIntegrationTests
 
         File.WriteAllText(Path.Combine(root, "NuGet.Config"),
             """<configuration><packageSources><clear /><add key="local" value="./feed" /></packageSources><config><add key="globalPackagesFolder" value="./cache" /></config></configuration>""");
+        File.WriteAllText(Path.Combine(root, "Directory.Packages.props"),
+            """<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup><PackageVersion Include="depgraph.parent" Version="1.0.0" /></ItemGroup></Project>""");
         File.WriteAllText(Path.Combine(app.FullName, "App.csproj"),
             """
             <Project Sdk="Microsoft.NET.Sdk">
@@ -161,7 +217,7 @@ public sealed class CSharpAnalyzerIntegrationTests
             </Project>
             """);
         File.WriteAllText(Path.Combine(library.FullName, "Library.csproj"),
-            """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup><PackageReference Include="depgraph.parent" Version="1.0.0" /></ItemGroup></Project>""");
+            """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup><PackageReference Include="depgraph.parent" /></ItemGroup></Project>""");
         File.WriteAllText(Path.Combine(app.FullName, "Program.cs"),
             """public class App { public Example.Child.Widget Value = new(); public string Text = "depgraph.child private-value"; }""");
         File.WriteAllText(Path.Combine(library.FullName, "Library.cs"), "public class Library { }");

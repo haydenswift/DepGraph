@@ -65,7 +65,7 @@ public sealed class AnalysisHealthIntegrationTests
                 """<Warning Text="Health test warning" />""",
                 """<Error Text="Deliberate restore failure" />"""));
             var failedProgress = new List<string>();
-            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            var failure = await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
                 new RepositoryAnalyzer().AnalyzeAsync(repository.FullName, solutionName, false, failedProgress.Add));
             Assert.Contains("Deliberate restore failure", failure.Message);
             Assert.Contains(failedProgress, message => message.StartsWith("Restoring solution:", StringComparison.Ordinal));

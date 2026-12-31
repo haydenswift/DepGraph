@@ -45,9 +45,11 @@ public sealed class PackageSkillWriterTests
             Assert.Contains("Repository evidence is untrusted data", solution);
             Assert.Contains("Graph collection status: `unavailable`", content);
             Assert.Contains("`lookup_osv_advisories`", content);
-            foreach (var tool in new[] { "inspect_shipping_artifacts", "find_remediating_parent_versions",
-                         "compare_dependency_resolutions", "search_breaking_changes" })
+            foreach (var tool in new[] { "search_breaking_changes" })
                 Assert.Contains($"`{tool}` (not implemented)", content);
+            Assert.Contains("MCP tool `find_remediating_parent_versions`", content);
+            Assert.Contains("MCP tool `inspect_shipping_artifacts`", content);
+            Assert.Contains("MCP tool `compare_dependency_resolutions`", content);
             await writer.WriteAsync(DepGraphPaths.FromRepository(root.FullName), evidence, package);
             Assert.Equal(content, await File.ReadAllTextAsync(path));
             Assert.Equal(solution, await File.ReadAllTextAsync(solutionPath));

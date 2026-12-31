@@ -16,7 +16,8 @@ public sealed class PackageAssetsIndexTests
                 {
                   "targets": {
                     "net8.0": {
-                      "Parent/1.0": {"type":"package","dependencies":{"Child":"[1.0,)"}},
+                      "Parent/1.0": {"type":"package","dependencies":{"Child":"[1.0]"}},
+                      "Other/1.0": {"type":"package","dependencies":{"Child":"[1.0,)"}},
                       "Child/1.5": {"type":"package"},
                       "Lib/1.0": {"type":"project","dependencies":{"Child":"1.0"}},
                       "Indirect/1.0": {"type":"project","dependencies":{"Child":"1.0"}}
@@ -32,7 +33,7 @@ public sealed class PackageAssetsIndexTests
                   },
                   "project": {
                     "frameworks": {
-                      "net8.0": {"dependencies":{"Parent":{"target":"Package"}}},
+                      "net8.0": {"dependencies":{"Parent":{"target":"Package","version":"[1.0, )","versionCentrallyManaged":true},"Other":{"target":"Package","version":"[1.0, )"}}},
                       "net10.0": {"dependencies":{"Parent":{"target":"Package"}}}
                     },
                     "restore": {"frameworks": {
@@ -46,11 +47,17 @@ public sealed class PackageAssetsIndexTests
             var index = PackageAssetsIndex.Load(assetsPath, "App", "App/App.csproj");
             var net8 = Assert.Single(index.DependencyGraphs, graph => graph.Target == "net8.0");
             Assert.Contains("Parent/1.0", net8.Roots);
+            Assert.Contains("Other/1.0", net8.Roots);
             Assert.Contains("Lib/1.0", net8.Roots);
             Assert.Equal(Path.Combine(repository.FullName, "Lib", "Lib.csproj"), index.ProjectPaths["Lib/1.0"]);
             Assert.DoesNotContain("Indirect/1.0", net8.Roots);
-            Assert.Contains(net8.Edges, edge => edge.Source == "Parent/1.0" && edge.Target == "Child/1.5");
+            Assert.Contains(net8.Edges, edge => edge.Source == "Parent/1.0" && edge.Target == "Child/1.5" &&
+                                               edge.Constraint == "[1.0]");
+            Assert.Equal("[1.0, )", net8.DirectConstraints["Parent/1.0"].Version);
+            Assert.Equal("central", net8.DirectConstraints["Parent/1.0"].Management);
             Assert.Contains(net8.Edges, edge => edge.Source == "Lib/1.0" && edge.Target == "Child/1.5");
+            Assert.Contains(net8.Edges, edge => edge.Source == "Other/1.0" && edge.Target == "Child/1.5");
+            Assert.Equal("unknown", net8.DirectConstraints["Other/1.0"].Management);
             Assert.Empty(net8.Warnings);
 
             var net10 = Assert.Single(index.DependencyGraphs, graph => graph.Target == "net10.0/linux-x64");

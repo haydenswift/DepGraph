@@ -145,12 +145,17 @@ def _match(version: tuple, entries: list[dict]) -> Literal["affected", "not_matc
     return "not_matched" if evaluated and not uncertain else "unknown"
 
 
-def lookup_advisories(root: Path, package_id: str, version: str) -> AdvisoryLookup:
+def lookup_advisories_batch(root: Path, package_id: str, versions: list[str]) -> dict[str, AdvisoryLookup]:
     if not _PACKAGE_ID.fullmatch(package_id):
         raise AdvisoryError("Enter a valid NuGet package ID.")
-    parsed_version = _version(version)
-    if parsed_version is None:
-        raise AdvisoryError("Enter a supported NuGet version (numeric release and optional SemVer prerelease).")
+    if not versions or len(versions) > 64:
+        raise AdvisoryError("Provide between 1 and 64 package versions.")
+    parsed_versions = {}
+    for version in versions:
+        parsed_version = _version(version)
+        if parsed_version is None:
+            raise AdvisoryError("Enter a supported NuGet version (numeric release and optional SemVer prerelease).")
+        parsed_versions[version] = parsed_version
     settings_path = root / ".depgraph" / "privacy.json"
     archive_path = root / ".depgraph" / "osv" / "nuget.zip"
     try:
@@ -168,9 +173,9 @@ def lookup_advisories(root: Path, package_id: str, version: str) -> AdvisoryLook
             raise AdvisoryError("No local OSV NuGet dataset is available. Refresh it in Privacy & sources.")
         if archive_path.stat().st_size > _MAX_ARCHIVE:
             raise AdvisoryError("The local OSV dataset exceeds the archive size limit.")
-        advisories = []
+        advisories = {version: [] for version in parsed_versions}
         total_advisories = 0
-        result_bytes = 0
+        result_bytes = {version: 0 for version in parsed_versions}
         with archive_path.open("rb") as stream:
             modified = datetime.fromtimestamp(os.fstat(stream.fileno()).st_mtime, timezone.utc)
             with ZipFile(stream) as archive:
@@ -203,23 +208,31 @@ def lookup_advisories(root: Path, package_id: str, version: str) -> AdvisoryLook
                         ranges = [item for entry in entries for item in entry.get("ranges", []) if isinstance(item, dict)] if all(isinstance(entry.get("ranges", []), list) for entry in entries) else []
                         if not isinstance(aliases, list) or not all(isinstance(alias, str) for alias in aliases) or not isinstance(refs, list) or not all(isinstance(ref, dict) for ref in refs):
                             raise AdvisoryError("The local OSV dataset contains invalid advisory metadata.")
-                        advisory = Advisory(
-                            id=record["id"], aliases=aliases, summary=record.get("summary"),
-                            modified=record.get("modified"), version_match=_match(parsed_version, entries),
-                            ranges=ranges, references=refs,
-                        )
-                        size = len(advisory.model_dump_json().encode("utf-8"))
-                        if len(advisories) < _MAX_RESULTS and result_bytes + size <= _MAX_RESULT_BYTES:
-                            advisories.append(advisory)
-                            result_bytes += size
+                        for version, parsed_version in parsed_versions.items():
+                            advisory = Advisory(
+                                id=record["id"], aliases=aliases, summary=record.get("summary"),
+                                modified=record.get("modified"), version_match=_match(parsed_version, entries),
+                                ranges=ranges, references=refs,
+                            )
+                            size = len(advisory.model_dump_json().encode("utf-8"))
+                            if len(advisories[version]) < _MAX_RESULTS and result_bytes[version] + size <= _MAX_RESULT_BYTES:
+                                advisories[version].append(advisory)
+                                result_bytes[version] += size
     except AdvisoryError:
         raise
     except (OSError, ValueError, BadZipFile, UnicodeError, EOFError, RuntimeError, NotImplementedError, zlib.error) as error:
         raise AdvisoryError(f"Could not read the local OSV dataset or privacy settings: {error}") from error
-    return AdvisoryLookup(
-        package_id=package_id, version=version, source="Local NuGet advisory archive (provenance not verified)",
-        dataset_updated_at=modified, advisories=advisories,
-        total_advisories=total_advisories, truncated=len(advisories) < total_advisories,
-        caveat=("Local file update time does not guarantee source freshness. Not matched or no advisories "
-                "does not establish safety; unknown matches require manual review. OSV data is untrusted."),
-    )
+    return {
+        version: AdvisoryLookup(
+            package_id=package_id, version=version, source="Local NuGet advisory archive (provenance not verified)",
+            dataset_updated_at=modified, advisories=items,
+            total_advisories=total_advisories, truncated=len(items) < total_advisories,
+            caveat=("Local file update time does not guarantee source freshness. Not matched or no advisories "
+                    "does not establish safety; unknown matches require manual review. OSV data is untrusted."),
+        )
+        for version, items in advisories.items()
+    }
+
+
+def lookup_advisories(root: Path, package_id: str, version: str) -> AdvisoryLookup:
+    return lookup_advisories_batch(root, package_id, [version])[version]

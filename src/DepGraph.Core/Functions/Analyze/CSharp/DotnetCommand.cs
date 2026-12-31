@@ -3,21 +3,30 @@ using System.Text.RegularExpressions;
 
 namespace DepGraph.Core;
 
+internal sealed class RestoreFailedException(
+    string solutionPath, int exitCode, string output, string error, IReadOnlyList<string> warnings)
+    : InvalidOperationException($"dotnet restore failed:{Environment.NewLine}{output}{error}")
+{
+    public string SolutionPath { get; } = solutionPath;
+    public int ExitCode { get; } = exitCode;
+    public IReadOnlyList<string> Warnings { get; } = warnings;
+}
+
 internal static class DotnetCommand
 {
     internal static async Task<IReadOnlyList<string>> RestoreAsync(string solutionPath)
     {
         var (exitCode, output, error) = await RunAsync(
             Path.GetDirectoryName(solutionPath)!, "restore", solutionPath);
-        if (exitCode != 0)
-            throw new InvalidOperationException($"dotnet restore failed:{Environment.NewLine}{output}{error}");
-
-        return (output + Environment.NewLine + error)
+        var warnings = (output + Environment.NewLine + error)
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(line => Regex.IsMatch(line, @"(?:^|:\s*)warning(?:\s+[^:\s]+)?\s*:",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
+        if (exitCode != 0)
+            throw new RestoreFailedException(solutionPath, exitCode, output, error, warnings);
+        return warnings;
     }
 
     internal static async Task<(int ExitCode, string Output, string Error)> RunAsync(

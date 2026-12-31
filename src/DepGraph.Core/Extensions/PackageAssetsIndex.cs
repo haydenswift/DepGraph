@@ -135,11 +135,16 @@ internal sealed class PackageAssetsIndex
             {
                 var resolved = Resolve(dependency.Name);
                 if (resolved is not null)
-                    edges.Add(new(library.Name, resolved));
+                    edges.Add(new(library.Name, resolved)
+                    {
+                        Constraint = dependency.Value.ValueKind == JsonValueKind.String
+                            ? dependency.Value.GetString() : null
+                    });
             }
         }
 
         var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var directConstraints = new Dictionary<string, DirectPackageConstraint>(StringComparer.OrdinalIgnoreCase);
         var framework = target.Name.Split('/', 2)[0];
         if (assets.TryGetProperty("project", out var project) &&
             project.TryGetProperty("frameworks", out var frameworks) &&
@@ -151,7 +156,17 @@ internal sealed class PackageAssetsIndex
                 {
                     var resolved = Resolve(dependency.Name);
                     if (resolved is not null)
+                    {
                         roots.Add(resolved);
+                        var details = dependency.Value;
+                        var version = details.ValueKind == JsonValueKind.Object &&
+                                      details.TryGetProperty("version", out var value) &&
+                                      value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+                        var central = details.ValueKind == JsonValueKind.Object &&
+                                      details.TryGetProperty("versionCentrallyManaged", out var managed) &&
+                                      managed.ValueKind == JsonValueKind.True;
+                        directConstraints[resolved] = new(version, central ? "central" : "unknown");
+                    }
                 }
             }
         }
@@ -195,6 +210,9 @@ internal sealed class PackageAssetsIndex
             warnings.Add($"Project-reference roots were not recorded for target '{target.Name}'.");
         }
 
-        return new(projectName, projectPath, target.Name, nodes, roots.ToArray(), edges, warnings.Distinct().ToArray());
+        return new(projectName, projectPath, target.Name, nodes, roots.ToArray(), edges, warnings.Distinct().ToArray())
+        {
+            DirectConstraints = directConstraints
+        };
     }
 }

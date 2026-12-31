@@ -249,7 +249,7 @@ public sealed class PackageSkillWriter
     private static void WriteShippingEvidence(StringBuilder result)
     {
         result.AppendLine("## Shipping evidence");
-        result.AppendLine("Not checked. Proposed MCP tool: `inspect_shipping_artifacts` (not implemented).");
+        result.AppendLine("Not checked. Use the MCP tool `inspect_shipping_artifacts` with an existing publish output.");
         result.AppendLine("Build output, dependency manifests and repository-specific override files do not alone prove what was deployed.");
         result.AppendLine();
     }
@@ -257,14 +257,14 @@ public sealed class PackageSkillWriter
     private static void WriteTransitiveUpgrades(StringBuilder result)
     {
         result.AppendLine("## Transitive upgrade investigation");
-        result.AppendLine("Not checked. Proposed MCP tool: `find_remediating_parent_versions` (not implemented).");
+        result.AppendLine("Not checked. Use the MCP tool `find_remediating_parent_versions` with an advisory and saved restore snapshots or a local NuGet cache.");
         result.AppendLine();
     }
 
     private static void WriteDependencyChanges(StringBuilder result)
     {
         result.AppendLine("## Dependency changes");
-        result.AppendLine("Not checked. Proposed MCP tool: `compare_dependency_resolutions` (not implemented).");
+        result.AppendLine("Not checked. Save two resolution snapshots and use the MCP tool `compare_dependency_resolutions`.");
         result.AppendLine();
     }
 

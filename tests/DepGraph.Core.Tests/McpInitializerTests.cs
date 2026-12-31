@@ -263,7 +263,11 @@ public sealed class McpInitializerTests
                 var package = arguments[^1];
                 PackageIncludedServer = File.Exists(Path.Combine(package, "pyproject.toml")) &&
                                         File.Exists(Path.Combine(package, "depgraph_mcp", "server.py")) &&
-                                        File.Exists(Path.Combine(package, "depgraph_mcp", "advisories.py"));
+                                        File.Exists(Path.Combine(package, "depgraph_mcp", "advisories.py")) &&
+                                        File.Exists(Path.Combine(package, "depgraph_mcp", "resolutions.py")) &&
+                                        File.Exists(Path.Combine(package, "depgraph_mcp", "shipping.py")) &&
+                                        File.Exists(Path.Combine(package, "depgraph_mcp", "remediation.py")) &&
+                                        File.Exists(Path.Combine(package, "depgraph_mcp", "nuget_cache.py"));
                 DuringInstall?.Invoke();
                 if (FailInstall)
                     return Task.FromResult(new McpProcessResult(1, "", "install failed"));

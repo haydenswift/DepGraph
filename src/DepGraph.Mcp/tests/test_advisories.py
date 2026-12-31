@@ -7,7 +7,7 @@ from zipfile import ZipFile
 
 from mcp import Client
 
-from depgraph_mcp.advisories import AdvisoryError, lookup_advisories
+from depgraph_mcp.advisories import AdvisoryError, lookup_advisories, lookup_advisories_batch
 from depgraph_mcp.server import create_server
 
 
@@ -63,6 +63,14 @@ class AdvisoryTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([item.version_match for item in result.advisories], expected)
                 self.assertEqual(result.total_advisories, 3)
                 self.assertIn("does not establish safety", result.caveat)
+
+    async def test_batch_reads_one_archive_and_matches_each_version(self):
+        self.dataset([advisory("fixed", [{"introduced": "0"}, {"fixed": "2.0.0"}])])
+        with patch("depgraph_mcp.advisories.ZipFile", wraps=ZipFile) as archive:
+            results = lookup_advisories_batch(self.root, "Example.Package", ["1.0.0", "2.0.0"])
+        self.assertEqual(archive.call_count, 1)
+        self.assertEqual(results["1.0.0"].advisories[0].version_match, "affected")
+        self.assertEqual(results["2.0.0"].advisories[0].version_match, "not_matched")
 
     async def test_versions_only_and_unsupported_ranges_are_uncertain(self):
         self.dataset([

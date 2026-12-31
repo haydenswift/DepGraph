@@ -40,5 +40,8 @@ public sealed record AnalysisEvidence(
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
+    [JsonIgnore]
+    internal ResolutionSnapshot? ResolutionSnapshot { get; init; }
+
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
 }
